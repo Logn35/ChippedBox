@@ -2,6 +2,14 @@
   "intro": "ChippedBox is a mod of BeepBox focused on NES-style chiptune. It began as a fork of BeepBox 2.3.1.",
   "versions": [
     {
+      "version": "0.1.1",
+      "name": "Link previews",
+      "date": "2026-12-07",
+      "new": [
+        "Added link previews: chippedbox.com links posted in Discord and other apps now show the ChippedBox name, logo and a short description."
+      ]
+    },
+    {
       "version": "0.1.0",
       "name": "First alpha",
       "date": "2026-12-07",

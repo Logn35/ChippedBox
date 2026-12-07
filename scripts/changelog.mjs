@@ -30,7 +30,7 @@ export function changelogHtml(data, icon = 'favicon.svg') {
     }).join('\n');
     return `<!doctype html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ChippedBox Changelog</title><link rel="icon" href="${icon}" type="image/svg+xml">
+<title>ChippedBox Changelog</title><meta name="description" content="ChippedBox is a tool focused on creating chiptune."><meta property="og:type" content="website"><meta property="og:title" content="ChippedBox Patch Notes"><meta property="og:description" content="ChippedBox is a tool focused on creating chiptune."><meta property="og:url" content="https://chippedbox.com/changelog.html"><meta property="og:image" content="https://chippedbox.com/icon_512.png"><meta property="og:image:width" content="512"><meta property="og:image:height" content="512"><meta name="theme-color" content="#ffffff"><link rel="icon" href="${icon}" type="image/svg+xml">
 <style>
 body{margin:0;background:#000;color:#fff;font:16px/24px Roboto,"Segoe UI",Arial,sans-serif}
 main{width:min(700px,calc(100% - 32px));margin:56px auto 72px}

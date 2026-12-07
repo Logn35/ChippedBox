@@ -2,6 +2,11 @@
 
 ChippedBox is a mod of BeepBox focused on NES-style chiptune. It began as a fork of BeepBox 2.3.1.
 
+## 0.1.1 - Link previews (2026, Dec. 7)
+
+### New
+- Added link previews: chippedbox.com links posted in Discord and other apps now show the ChippedBox name, logo and a short description.
+
 ## 0.1.0 - First alpha (2026, Dec. 7)
 
 ChippedBox is a mod of BeepBox 2.3 that aims to backport and add features specifically catered to chiptune. This alpha currently only has 2A03 and VRC6 instruments. And they are built to sound like real hardware. In the future you can expect me to bring back instruments and features from modern versions of BeepBox.
