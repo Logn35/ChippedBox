@@ -1,5 +1,6 @@
 node_modules
 
-# Generated build artifacts (keep source in editor/ and synth/)
-website/*.js
-website/beepbox_offline.html
+# Generated build output (sources: web/src, runtime/, engine/)
+website/
+web/dist/
+engine/target/

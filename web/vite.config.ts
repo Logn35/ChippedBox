@@ -1,0 +1,6 @@
+import { defineConfig } from 'vite';
+import solid from 'vite-plugin-solid';
+import { readFileSync, copyFileSync, mkdirSync } from 'node:fs';
+import { readChangelog, changelogHtml } from '../scripts/changelog.mjs';
+const assets = ['chippedbox_engine.wasm','chippedbox_export.wasm','chippedbox_worklet.js'];
+export default defineConfig({ base: './', plugins: [solid(), { name: 'engine-assets', configureServer(server) { server.middlewares.use((req,res,next) => { const name=req.url?.split('/').pop(); if(name==='changelog.html') { res.setHeader('Content-Type','text/html');res.end(changelogHtml(readChangelog(new URL('./src/changelog.json',import.meta.url)))); return; } if(assets.includes(name!) || name==='beepbox_synth.js') { res.setHeader('Content-Type',name!.endsWith('.wasm')?'application/wasm':'text/javascript');res.end(readFileSync(new URL('../website/'+name,import.meta.url))); } else next(); }); }, closeBundle() { mkdirSync('dist',{recursive:true}); for(const name of assets) copyFileSync(new URL('../website/'+name,import.meta.url),new URL('./dist/'+name,import.meta.url)); } }], server: {host: '127.0.0.1', port: 5173, strictPort: true}, build: {rollupOptions:{input:{index:'index.html',embed:'embed.html'}}} });

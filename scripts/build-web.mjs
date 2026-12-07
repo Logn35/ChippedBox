@@ -1,0 +1,36 @@
+import { build } from '../web/node_modules/vite/dist/node/index.js';
+import solid from '../web/node_modules/vite-plugin-solid/dist/esm/index.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {readChangelog,changelogHtml,changelogMarkdown} from './changelog.mjs';
+const root=fileURLToPath(new URL('../web',import.meta.url)), site=fileURLToPath(new URL('../website',import.meta.url));
+const license=fs.readFileSync(path.join(root,'src/model/index.ts'),'utf8').match(/\/\*([\s\S]*?)\*\//)[1].trim()+'\n\nSolidJS\n'+fs.readFileSync(path.join(root,'node_modules/solid-js/LICENSE'),'utf8');
+fs.writeFileSync(path.join(site,'LICENSE.txt'),license+'\n');
+process.chdir(root);
+await build({root,configFile:path.join(root,'vite.config.ts')});
+process.chdir(fileURLToPath(new URL('..',import.meta.url)));
+fs.cpSync(path.join(root,'dist'),site,{recursive:true});
+// Changelog page and CHANGELOG.md, both generated from web/src/changelog.json.
+const changelog=readChangelog(path.join(root,'src/changelog.json'));
+fs.writeFileSync(path.join(site,'changelog.html'),changelogHtml(changelog));
+fs.writeFileSync(path.join(root,'dist/changelog.html'),changelogHtml(changelog));
+fs.writeFileSync(fileURLToPath(new URL('../CHANGELOG.md',import.meta.url)),changelogMarkdown(changelog));
+await build({root,configFile:false,base:'./',build:{outDir:site,emptyOutDir:false,lib:{entry:path.join(root,'src/player.ts'),name:'beepbox',formats:['iife'],fileName:()=> 'beepbox_synth.js'}}});
+fs.appendFileSync(path.join(site,'beepbox_synth.js'),'\n/*\n'+license+'\n*/\n');
+fs.copyFileSync(path.join(site,'beepbox_synth.js'),path.join(site,'beepbox_synth.min.js'));
+// The editor's .html song export reads the player from beside itself.
+fs.copyFileSync(path.join(site,'beepbox_synth.js'),path.join(root,'dist/beepbox_synth.js'));
+const result=await build({root,configFile:false,base:'./',plugins:[solid()],build:{write:false,cssCodeSplit:false,assetsInlineLimit:100000000,rollupOptions:{input:path.join(root,'src/main.tsx'),output:{format:'iife',inlineDynamicImports:true}}}});
+const outputs=result.output;
+const js=outputs.find(x=>x.type==='chunk').code;
+const css=outputs.filter(x=>x.type==='asset'&&x.fileName.endsWith('.css')).map(x=>x.source).join('');
+const assets={};
+for(const name of ['chippedbox_engine.wasm','chippedbox_export.wasm']) assets[name]='data:application/wasm;base64,'+fs.readFileSync(path.join(site,name)).toString('base64');
+assets['beepbox_synth.js']='data:text/javascript;base64,'+fs.readFileSync(path.join(site,'beepbox_synth.js')).toString('base64');
+const icon='data:image/svg+xml;base64,'+fs.readFileSync(path.join(root,'public/favicon.svg')).toString('base64');
+assets['changelog.html']='data:text/html;base64,'+Buffer.from(changelogHtml(changelog,icon)).toString('base64');
+const worklet=fs.readFileSync(path.join(site,'chippedbox_worklet.js'),'utf8');
+const init='globalThis.__chippedboxAssets='+JSON.stringify(assets)+';globalThis.__chippedboxAssets["chippedbox_worklet.js"]='+JSON.stringify('data:text/javascript;base64,'+Buffer.from(worklet).toString('base64'))+';';
+const escape=s=>s.replace(/<\/script/gi,'<\\/script');
+fs.writeFileSync(path.join(site,'beepbox_offline.html'),'<!doctype html><!--\n'+license+'\n--><html lang="en"><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ChippedBox Offline</title><link rel="icon" type="image/svg+xml" href="'+icon+'"><style>'+css+'</style><body><div id="app"></div><script>'+escape(init+js)+'</script></body></html>');

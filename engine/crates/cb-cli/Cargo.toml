@@ -1,0 +1,19 @@
+[package]
+name = "cb-cli"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+cb-devices = { path = "../cb-devices" }
+cb-model = { path = "../cb-model" }
+cb-engine = { path = "../cb-engine" }
+sha2 = "0.10"
+serde_json = "1"
+
+[features]
+profile = ["cb-engine/profile"]
+test-fixture = ["cb-devices/test-fixture", "cb-engine/test-fixture"]
+
+legacy-mix = ["cb-engine/legacy-mix"]
+floor-ticks = ["cb-engine/floor-ticks"]
+pre-e = ["cb-engine/pre-e"]
+no-2a03-bus = ["cb-engine/no-2a03-bus"]

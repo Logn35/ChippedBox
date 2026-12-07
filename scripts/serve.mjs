@@ -14,9 +14,11 @@ const contentTypes = new Map([
 	[".js", "text/javascript; charset=utf-8"],
 	[".css", "text/css; charset=utf-8"],
 	[".png", "image/png"],
+	[".svg", "image/svg+xml"],
 	[".ico", "image/x-icon"],
 	[".txt", "text/plain; charset=utf-8"],
 	[".json", "application/json; charset=utf-8"],
+    [".wasm", "application/wasm"],
 ]);
 
 function send(res, statusCode, body, headers = {}) {
@@ -58,5 +60,6 @@ const server = http.createServer((req, res) => {
 
 server.listen(port, "0.0.0.0", () => {
 	console.log(`Serving ${root}`);
-	console.log(`http://localhost:${port}/`);
+	console.log(`Solid editor: http://localhost:${port}/`);
+	console.log(`Embed: http://localhost:${port}/embed.html`);
 });

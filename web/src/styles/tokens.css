@@ -1,0 +1,366 @@
+/* Design tokens for ChippedBox UI revamp ().
+ * Colours match BeepBox "dark classic" (BeepBox/editor/ColorConfig.ts)
+ * with ChippedBox-specific tokens from docs/design/guide-editor-ui.md.
+ */
+:root {
+    --checkbox-size: 18px;
+    /* Typography */
+    --font-sans: 'Roboto', sans-serif;
+    --font-mono: 'Roboto Mono', monospace;
+    --text-size-time: 21px;
+    --text-size-heading-lg: 14px;
+    --text-size-body: 13px;
+    --text-size-sm: 12px;
+    --text-size-xs: 11px;
+    --text-size-axis: 9px;
+    /* BeepBox dark classic core tokens (ColorConfig.ts) */
+    --page-margin: #000000;
+    --editor-background: #000000;
+    --hover-preview: #ffffff;
+    --playhead: #ffffff;
+    --primary-text: #ffffff;
+    --secondary-text: #999999;
+    --inverted-text: #000000;
+    --text-selection: rgba(119, 68, 255, 0.99);
+    --box-selection-fill: rgba(255, 255, 255, 0.2);
+    --loop-accent: #7744ff;
+    --link-accent: #9988ff;
+    --ui-widget-background: #444444;
+    --ui-widget-focus: #777777;
+    --pitch-background: #444444;
+    --tonic: #886644;
+    --fifth-note: #446688;
+    --white-piano-key: #bbbbbb;
+    --black-piano-key: #444444;
+    /* Guide semantic aliases & ChippedBox UI tokens */
+    --editor-bg: var(--editor-background);
+    --widget: var(--ui-widget-background);
+    --widget-hover: #555555;
+    --widget-active: var(--ui-widget-focus);
+    --menu-button-hover: #2a2a2a;
+    --menu-category: #585858;
+    --text: var(--primary-text);
+    --text-muted: var(--secondary-text);
+    --accent: #00ff33;
+    --accent-dim: #008a1c;
+    --rule: #333333;
+    --loop: var(--loop-accent);
+    --release: #3d2486;
+    --fifth: var(--fifth-note);
+    --marker-octave: #b08050;
+    --marker-fifth: #5577aa;
+    /* Sequence editor tokens */
+    --seq-row-line: #262626;
+    --seq-strip-bg: #222222;
+    --seq-release-stripe: var(--accent-dim);
+    /* BeepBox dark classic channel colours (ColorConfig.ts) */
+    --pitch1-secondary-channel: #0099a1;
+    --pitch1-primary-channel: #25f3ff;
+    --pitch1-secondary-note: #00bdc7;
+    --pitch1-primary-note: #92f9ff;
+    --pitch2-secondary-channel: #a1a100;
+    --pitch2-primary-channel: #ffff25;
+    --pitch2-secondary-note: #c7c700;
+    --pitch2-primary-note: #ffff92;
+    --pitch3-secondary-channel: #c75000;
+    --pitch3-primary-channel: #ff9752;
+    --pitch3-secondary-note: #ff771c;
+    --pitch3-primary-note: #ffcdab;
+    --pitch4-secondary-channel: #00a100;
+    --pitch4-primary-channel: #50ff50;
+    --pitch4-secondary-note: #00c700;
+    --pitch4-primary-note: #a0ffa0;
+    --pitch5-secondary-channel: #d020d0;
+    --pitch5-primary-channel: #ff90ff;
+    --pitch5-secondary-note: #e040e0;
+    --pitch5-primary-note: #ffc0ff;
+    --pitch6-secondary-channel: #7777b0;
+    --pitch6-primary-channel: #a0a0ff;
+    --pitch6-secondary-note: #8888d0;
+    --pitch6-primary-note: #d0d0ff;
+    --pitch7-secondary-channel: #8aa100;
+    --pitch7-primary-channel: #deff25;
+    --pitch7-secondary-note: #aac700;
+    --pitch7-primary-note: #e6ff92;
+    --pitch8-secondary-channel: #df0019;
+    --pitch8-primary-channel: #ff98a4;
+    --pitch8-secondary-note: #ff4e63;
+    --pitch8-primary-note: #ffb2bb;
+    --pitch9-secondary-channel: #00a170;
+    --pitch9-primary-channel: #50ffc9;
+    --pitch9-secondary-note: #00c78a;
+    --pitch9-primary-note: #83ffd9;
+    --pitch10-secondary-channel: #a11fff;
+    --pitch10-primary-channel: #ce8bff;
+    --pitch10-secondary-note: #b757ff;
+    --pitch10-primary-note: #dfacff;
+    --noise1-secondary-channel: #6f6f6f;
+    --noise1-primary-channel: #aaaaaa;
+    --noise1-secondary-note: #a7a7a7;
+    --noise1-primary-note: #e0e0e0;
+    --noise2-secondary-channel: #996633;
+    --noise2-primary-channel: #ddaa77;
+    --noise2-secondary-note: #cc9966;
+    --noise2-primary-note: #f0d0bb;
+    --noise3-secondary-channel: #4a6d8f;
+    --noise3-primary-channel: #77aadd;
+    --noise3-secondary-note: #6f9fcf;
+    --noise3-primary-note: #bbd7ff;
+    --noise4-secondary-channel: #7a4f9a;
+    --noise4-primary-channel: #af82d2;
+    --noise4-secondary-note: #9e71c1;
+    --noise4-primary-note: #d4c1ea;
+    --noise5-secondary-channel: #607837;
+    --noise5-primary-channel: #a2bb77;
+    --noise5-secondary-note: #91aa66;
+    --noise5-primary-note: #c5e2b2;
+    /* Common control dimensions & radii */
+    --control-height: 26px;
+    --control-radius: 5px;
+    --control-disabled-opacity: 0.4;
+    --box-width: 233px;
+    --row-width: 216px;
+    --row-pitch: 30px;
+    --select-width: 134px;
+    --slider-width: 134px;
+    --slider-track-height: 6px;
+    --slider-thumb-width: 6px;
+    --slider-thumb-radius: 3px;
+    --box-radius: 6px;
+}
+:root {
+    --pattern-grid-color: #444;
+    --pattern-grid-width: 1;
+    --pattern-grid-opacity: 0.35;
+}
+:root {
+    --track-channel-width: 56px;
+    --track-channel-padding: 4px;
+    --track-speaker-width: 18px;
+    --track-speaker-height: 20px;
+    --track-instrument-width: 20px;
+    --track-instrument-size: 16px;
+    --track-number-width: 10px;
+    --track-number-size: 11px;
+    --track-number-stroke: 0.4px;
+    --track-speaker-color: #ffa033;
+    --track-number-color: #999;
+    --track-channel-muted: #555;
+}
+:root {
+    --panel-parameter-pitch: 30px;
+    --panel-label-width: 78px;
+    --panel-control-gap: 4px;
+    --panel-disclosure-size: 12px;
+    --panel-disclosure-hit-inset: -6px;
+    --panel-sweep-indent: 6px;
+}
+/* Shared dimension and palette primitives. Prefer semantic aliases for new controls. */
+:root {
+    --size-1px: 1px;
+    --size-5px: 5px;
+    --size-2px: 2px;
+    --size-8px: 8px;
+    --size-20px: 20px;
+    --size-4px: 4px;
+    --size-90px: 90px;
+    --size-52px: 52px;
+    --size-112px: 112px;
+    --size-26px: 26px;
+    --size-6px: 6px;
+    --size-22px: 22px;
+    --size-40px: 40px;
+    --size-18px: 18px;
+    --size-34px: 34px;
+    --size-16px: 16px;
+    --size-49px: 49px;
+    --size-31px: 31px;
+    --size-14px: 14px;
+    --size-46px: 46px;
+    --size-47px: 47px;
+    --size-15px: 15px;
+    --size-134px: 134px;
+    --size-12px: 12px;
+    --size-24px: 24px;
+    --size-28px: 28px;
+    --size-124px: 124px;
+    --size-104px: 104px;
+    --size-66px: 66px;
+    --size-10px: 10px;
+    --size-29px: 29px;
+    --size-30px: 30px;
+    --size-187px: 187px;
+    --size-85px: 85px;
+    --size-3px: 3px;
+    --size-71px: 71px;
+    --size-93px: 93px;
+    --size-84px: 84px;
+    --size-123px: 123px;
+    --size-56px: 56px;
+    --size-21px: 21px;
+    --size-110px: 110px;
+    --size-45px: 45px;
+    --size-13px: 13px;
+    --size-50px: 50px;
+    --size-400px: 400px;
+    --size-446px: 446px;
+    --size-82px: 82px;
+    --size-240px: 240px;
+    --size-neg-2px: -2px;
+    --size-144px: 144px;
+    --size-160px: 160px;
+    --size-78px: 78px;
+    --size-216px: 216px;
+    --size-11px: 11px;
+    --size-650px: 650px;
+    --size-100px: 100px;
+    --size-42px: 42px;
+    --size-70px: 70px;
+    --size-119px: 119px;
+    --size-_4em: .4em;
+    --size-560px: 560px;
+    --size-476px: 476px;
+    --size-300px: 300px;
+    --size-neg-14px: -14px;
+    --size-neg-6px: -6px;
+    --size-44px: 44px;
+    --size-68px: 68px;
+    --size-208px: 208px;
+    --size-55px: 55px;
+    --size-58px: 58px;
+    --size-74px: 74px;
+    --size-96px: 96px;
+    --size-202px: 202px;
+    --size-36px: 36px;
+    --size-360px: 360px;
+    --size-172px: 172px;
+    --size-298px: 298px;
+    --size-80px: 80px;
+    --size-neg-3px: -3px;
+    --size-32px: 32px;
+    --size-188px: 188px;
+    --size-7px: 7px;
+    --size-neg-8px: -8px;
+    --size-193px: 193px;
+    --size-19px: 19px;
+    --size-65px: 65px;
+    --size-232px: 232px;
+    --size-120px: 120px;
+    --size-0_3em: 0.3em;
+    --size-72px: 72px;
+    --size-128px: 128px;
+    --size-573px: 573px;
+    --size-118px: 118px;
+    --size-220px: 220px;
+    --size-174px: 174px;
+    --size-196px: 196px;
+    --size-neg-1px: -1px;
+    --size-0_5px: 0.5px;
+    --size-neg-0_5px: -0.5px;
+    --size-1_5em: 1.5em;
+    --size-0_4em: 0.4em;
+    --size-0_7em: 0.7em;
+    --size-2em: 2em;
+    --size-neg-0_65em: -0.65em;
+    --size-1em: 1em;
+    --size-0_65em: 0.65em;
+    --size-1_3em: 1.3em;
+    --size-1_4em: 1.4em;
+    --size-neg-0_5em: -0.5em;
+    --size-0_2em: 0.2em;
+    --size-neg-0_3em: -0.3em;
+    --size-0_8em: 0.8em;
+    --size-0_5em: 0.5em;
+    --size-2_5em: 2.5em;
+    --size-0_25em: 0.25em;
+    --size-neg-0_75em: -0.75em;
+    --size-504px: 504px;
+    --size-_2em: .2em;
+    --size-10em: 10em;
+    --size-_7em: .7em;
+    --size-5em: 5em;
+    --size-neg-9px: -9px;
+    --size-9px: 9px;
+    --size-645px: 645px;
+    --size-250px: 250px;
+    --color-rgba-0-0-0-0_7: rgba(0, 0, 0, 0.7);
+    --color-444: #444;
+    --color-fff: #fff;
+    --color-888: #888;
+    --color-00ff00: #00ff00;
+    --color-4af000: #4af000;
+    --color-white: white;
+    --color-999: #999;
+    --color-000: #000;
+    --color-777: #777;
+    --color-ff9752: #ff9752;
+    --color-ffcc00: #ffcc00;
+    --color-222: #222;
+    --color-333: #333;
+    --color-555: #555;
+    --color-rgba-0-0-0-_85: rgba(0,0,0,.85);
+    --color-black: black;
+    --color-666: #666;
+    --color-aaa: #aaa;
+    --color-444444: #444444;
+    --color-000000: #000000;
+    --color-rgba-0-0-0-0_5: rgba(0,0,0,0.5);
+    --color-777777: #777777;
+    --color-rgba-255-255-255-0_4: rgba(255,255,255,0.4);
+    --color-rgba-0-0-0-0_7: rgba(0,0,0,0.7);
+    --color-gray: gray;
+    --color-cccccc: #cccccc;
+    --color-bbb: #bbb;
+    --color-fc0: #fc0;
+    --color-111: #111;
+    --color-7744ff: #7744ff;
+    --color-98f: #98f;
+    --color-ffffff: #ffffff;
+}
+
+:root { --topbar-height: 68px; }
+
+
+
+:root { --number-box-compact-height: 18px; }
+
+
+:root {
+    --panel-row-gap: calc(var(--panel-parameter-pitch) - var(--control-height));
+    --panel-box-padding: 12px;
+    --panel-box-gap: calc(var(--effect-item-gap) + var(--effect-title-clearance));
+    --panel-key-width: 30px;
+    --panel-key-gap: 5px;
+    --panel-slider-width: 78px;
+    --panel-slider-gap: 8px;
+    --panel-wave-width: 176px;
+    --area-rule: #222;
+}
+
+:root {
+    --seq-lane-pitch: 114px;
+    --seq-header-height: 18px;
+    --seq-graph-left: 30px;
+    --seq-graph-width: 178px;
+    --seq-graph-height: 68px;
+    --seq-strip-height: 6px;
+    --seq-control-gap: 4px;
+    --seq-controls-top: calc(var(--seq-graph-height) + var(--seq-strip-height) + var(--seq-control-gap));
+    --seq-controls-height: 18px;
+    --fm-frequency-width: 57px;
+    --fm-volume-width: 46px;
+    --fm-envelope-width: 77px;
+}
+
+:root { --seq-values-offset: 64px; }
+
+:root {
+    --panel-instrument-label-width: 79px;
+    --effect-item-gap: 8px;
+    --effect-title-clearance: 7px;
+    --bracket-padding: 4px;
+    --box-stroke: 2px;
+    --box-color: var(--widget);
+    --bracket-radius: 5px;
+    --bracket-end: 7px;
+}

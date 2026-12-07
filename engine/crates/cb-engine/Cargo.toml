@@ -1,0 +1,23 @@
+[package]
+name = "cb-engine"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+cb-model = { path = "../cb-model" }
+cb-devices = { path = "../cb-devices" }
+libm = "0.2"
+
+[features]
+browser-math = []
+profile = []
+test-fixture = ["cb-devices/test-fixture"]
+
+# Only for proving the approved mix delta against the frozen legacy engine.
+legacy-mix = ["floor-ticks", "pre-e"]
+# Test-only: legacy constant tick length (floor) instead of the precise-BPM tick grid.
+floor-ticks = []
+# Test-only: the legacy 2A03 path (Mix B per-voice gains, continuous pitch,
+# per-voice NES filters). Proves every delta touches only 2A03 songs.
+pre-e = []
+# Test-only A/B comparison with the 2A03 non-linear bus residual disabled.
+no-2a03-bus = []

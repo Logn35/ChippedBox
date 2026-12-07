@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@700&display=swap" rel="stylesheet">
+    <link rel="icon" href="data:,">
+    <title>ChippedBox UI components</title>
+    <meta name="description" content="Shared SectionBox empty/content states, Bracket and EffectItem containers, controls, standard and compact NumberBox sizes, and standard sample key rows and one-line slider rows.">
+<style>
+/* Gallery layout only. Never override a component selector or its appearance. */
+html:has(.cb-gallery), body.cb-gallery { height: auto; min-height: 100%; }
+.cb-gallery { padding: 20px; box-sizing: border-box; }
+.cb-gallery h1 { font-size: 22px; }
+.cb-gallery-status { display: block; margin: 12px 0; min-height: 24px; }
+.cb-gallery-pages { display: grid; grid-template-columns: repeat(auto-fit, 320px); align-items: start; gap: 20px; }
+.cb-gallery-card { width: 320px; }
+.cb-gallery-card h3 { font-size: 13px; font-weight: normal; }
+.beepboxEditor.cb-gallery-surface { display: block; height: auto; min-height: 40px; padding: 8px; overflow: visible; }
+.cb-gallery-channel { width: 100%; }
+.cb-gallery-topbar { display: flex; align-items: center; width: 100%; flex-wrap: wrap; gap: 12px; }
+
+
+
+
+.beepboxEditor.cb-gallery-dialogs { position: fixed; inset: 0; height: 100%; z-index: 1000; background: transparent; }
+.beepboxEditor.cb-gallery-dialogs:has(>.promptContainer[hidden]), .beepboxEditor.cb-gallery-dialogs[hidden] { display: none; }
+.cb-gallery-component { margin: 28px 0; }
+
+</style>
+</head>
+<body class="cb-gallery">
+    <h1>Shared UI components</h1>
+    <output id="gallery-status" class="cb-gallery-status" aria-live="polite">Loading component sections.</output>
+    <main id="gallery-root" ></main>
+    <script type="module" src="/src/ui-gallery.ts"></script>
+</body>
+</html>

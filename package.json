@@ -1,17 +1,15 @@
 {
-  "name": "beepbox-2.3.1-mod",
+  "name": "chippedbox",
   "private": true,
   "type": "module",
   "scripts": {
-    "clean": "node scripts/clean.mjs",
-    "build:synth": "bash scripts/compile_beepbox_synth.sh",
-    "build:editor": "bash scripts/compile_beepbox_editor.sh",
-    "build": "npm run clean && npm run build:synth && npm run build:editor",
+    "devices:generate": "node scripts/devices.mjs",
+    "devices:check": "node scripts/devices.mjs --check",
+    "build": "npm run devices:generate && npm run build:wasm && npm run web:build",
+    "build:wasm": "node scripts/build-wasm.mjs",
+    "web:build": "node scripts/encoding-check.cjs && npm --prefix web run build",
     "dev": "node scripts/dev.mjs",
-    "serve": "node scripts/serve.mjs"
-  },
-  "devDependencies": {
-    "typescript": "^4.9.5",
-    "uglify-js": "^3.19.3"
+    "serve": "node scripts/serve.mjs",
+    "web:dev": "npm --prefix web run dev"
   }
 }

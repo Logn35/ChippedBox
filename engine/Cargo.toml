@@ -1,0 +1,9 @@
+[workspace]
+members = ["crates/cb-devices", "crates/cb-model", "crates/cb-cli", "crates/cb-engine", "crates/cb-wasm"]
+resolver = "2"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
