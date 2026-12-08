@@ -71,6 +71,8 @@ pub struct Tone {
     /// This instrument's sweep settings and the voice's divider state.
     pub sweep: crate::devices::ricoh_2a03::sweep::Sweep,
     pub sweep_state: crate::devices::ricoh_2a03::sweep::SweepState,
+    /// This instrument's pitch shift and detune settings.
+    pub pitch_offset: crate::effects::pitch::PitchOffset,
     pub live_input_serial: i32,
     pub feedback_outputs: [f64; 4],
     pub feedback_mult: f64,
@@ -132,6 +134,7 @@ impl Default for Tone {
             chord_arp: Default::default(),
             sweep: Default::default(),
             sweep_state: Default::default(),
+            pitch_offset: Default::default(),
             live_input_serial: -1,
             feedback_outputs: [0.0; 4],
             feedback_mult: 0.0,

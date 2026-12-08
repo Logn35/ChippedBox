@@ -6,6 +6,7 @@ import { BPM_MAX_CENTI, BPM_MIN_CENTI } from "../model/song-params";
 import { Config, NotePin, makeNotePin, Note, makeNote, Pattern, Instrument, Channel, Song } from "../model";
 import { Change, UndoableChange, ChangeGroup, ChangeSequence } from "./Change";
 import type { SongDocument } from "./SongDocument";
+import { channelNumbers } from "../model/channel-names";
 import { NEW_PITCH_DEVICE, makeNewDrumInstrument, applyNewSongDevices } from "./default-device";
 /*
 Copyright (C) 2018 John Nesky
@@ -449,8 +450,10 @@ SOFTWARE.
     export class ChangeChannelName extends Change {
         constructor(doc: SongDocument, index: number, name: string) {
             super();name=Array.from(name).slice(0,15).join("");
-            if(doc.song.channels[index].name===name)return;
-            doc.song.channels[index].name=name;doc.notifier.changed();this._didSomething();
+            const channel=doc.song.channels[index];if(channel.name===name)return;
+            // A renamed channel keeps the number it has now, wherever it moves; clearing the name returns it to automatic numbering.
+            channel.number=name?(channel.name?channel.number||channelNumbers(doc.song)[index]:channelNumbers(doc.song)[index]):0;
+            channel.name=name;doc.notifier.changed();this._didSomething();
         }
     }
     // Structural channel changes are stored atomically by SongDocument's URL history.

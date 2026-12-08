@@ -107,7 +107,8 @@ function defaultLegacyParam(defaults: unknown, id: string): ParamValue {
     return cloneValue(value as ParamValue);
 }
 export function clearEffects(state: DeviceState): void {
-    for (const [id, value] of Object.entries({transition:0, chorus:0, filter:0, effect:0}))
+    // Pitch shift and detune use their descriptor defaults (the value that means "off"), so the numbers live in one place.
+    for (const [id, value] of Object.entries({transition:0, chorus:0, filter:0, effect:0, pitch_shift:Number(descriptor("pitch_shift").default), detune:Number(descriptor("detune").default)}))
         if (id in state.params) state.params[id] = value;
 }
 export function newState(device: DeviceId): DeviceState {
@@ -120,6 +121,9 @@ function constructionParams(): Record<string, ParamValue> {
 }
 
 export function readParam(i: Instrument, id: string): ParamValue { return sequenceValue(i,id) ?? i.state.params[id] ?? i.inactive[id]; }
+
+/** The 2A03 triangle has no volume control: any level above zero plays at full volume, zero silences it. */
+export function volumeIsOnOff(i: Instrument): boolean { return i.state.device === 4 && Number(i.state.params.pulse_waveform) === 1; }
 
 /** Canonical target order, first duplicate wins, matching cb-devices. */
 export function sanitizeModulators(device: number, mods: Modulator[]): Modulator[] {

@@ -18,7 +18,18 @@ export type PopupMenuEntry =
 			disabled?: boolean;
 			icon?: UiIconName;
 			onSelect?: () => void;
+	  }
+	| {
+			kind: "submenu";
+			id: string;
+			label: string;
+			entries: ReadonlyArray<PopupMenuEntry>;
 	  };
+
+type Choice = Extract<PopupMenuEntry, { kind: "item" | "submenu" }>;
+
+/** How long another row must stay hovered before it replaces an open submenu, so a diagonal move toward the submenu keeps it open. */
+const SUBMENU_SWITCH_DELAY = 300;
 
 export interface PopupMenuOptions {
 	entries: ReadonlyArray<PopupMenuEntry>;
@@ -34,15 +45,22 @@ export class PopupMenu {
 	private static current: PopupMenu | null = null;
 	private triggerEl: HTMLElement | null = null;
 	private readonly itemButtons: HTMLButtonElement[] = [];
-	private readonly entryByButton = new Map<HTMLButtonElement, Extract<PopupMenuEntry, { kind: "item" }>>();
+	private readonly entryByButton = new Map<HTMLButtonElement, Choice>();
 	private activeIndex = -1;
 	private readonly initialId?: string;
 	private isOpen = false;
 	private anchorEl: HTMLElement | null = null;
 	private readonly top: boolean;
 	private readonly onClose?: () => void;
+	private readonly options: PopupMenuOptions;
+	private parentMenu: PopupMenu | null = null;
+	private submenu: PopupMenu | null = null;
+	private submenuButton: HTMLButtonElement | null = null;
+	private submenuScrollTop = 0;
+	private switchTimer = 0;
 
 	constructor(options: PopupMenuOptions) {
+		this.options = options;
 		this.onClose = options.onClose;
 		this.initialId = options.initialId;
 		this.top = options.variant === "top";
@@ -74,31 +92,34 @@ export class PopupMenu {
 			const children: Node[] = [];
 			if (hasCheckColumn) {
 				const check = html.span({ className: "cb-popup-menu__check" });
-				if (entry.checked) {
+				if (entry.kind === "item" && entry.checked) {
 					check.appendChild(createIcon("check", 12));
 				}
 				children.push(check);
 			}
-			if (entry.icon) {
+			if (entry.kind === "item" && entry.icon) {
 				children.push(html.span({ className: "cb-popup-menu__icon" }, [createIcon(entry.icon, 16)]));
 			}
 			children.push(html.span({ className: "cb-popup-menu__label" }, [html.text(entry.label)]));
 
-			if (entry.shortcut) children.push(html.span({className:"cb-popup-menu__shortcut"}, [html.text(entry.shortcut)]));
+			if (entry.kind === "submenu") children.push(html.span({className:"cb-popup-menu__shortcut cb-popup-menu__arrow", "aria-hidden":"true"}, [html.text("\u25b8")]));
+			else if (entry.shortcut) children.push(html.span({className:"cb-popup-menu__shortcut"}, [html.text(entry.shortcut)]));
+			const checked = entry.kind === "item" ? entry.checked : undefined;
 			const btn = html.button(
 				{
 					variant: "menu-item", type: "button",
 					className: "cb-popup-menu__item",
 					"data-menu-id": entry.id,
-					role: entry.checked !== undefined ? "menuitemcheckbox" : "menuitem",
-					"aria-checked": entry.checked !== undefined ? (entry.checked ? "true" : "false") : "",
+					role: checked !== undefined ? "menuitemcheckbox" : "menuitem",
+					"aria-checked": checked !== undefined ? (checked ? "true" : "false") : "",
 				},
 				children,
 			);
-			btn.disabled = entry.disabled ?? false;
+			if (entry.kind === "submenu") { btn.setAttribute("aria-haspopup", "menu"); btn.setAttribute("aria-expanded", "false"); }
+			btn.disabled = entry.kind === "item" && (entry.disabled ?? false);
 			if (btn.disabled && !this.top) { btn.style.opacity = "0.4"; btn.style.cursor = "default"; }
 			const idx = this.itemButtons.length;
-			btn.addEventListener("mouseenter", () => this.setActiveIndex(idx));
+			btn.addEventListener("mouseenter", () => this.hover(idx));
 			btn.addEventListener("click", (e) => {
 				e.stopPropagation();
 				this.pick(btn);
@@ -109,6 +130,8 @@ export class PopupMenu {
 		}
 
 		this.el.addEventListener("keydown", this.onKeyDown);
+		this.el.addEventListener("mouseenter", () => this.keepOpen());
+		this.el.addEventListener("scroll", () => { if (this.submenu && this.el.scrollTop !== this.submenuScrollTop) this.closeSubmenu(); });
 	}
 
 	public openAt(anchor: HTMLElement): void {
@@ -151,15 +174,13 @@ export class PopupMenu {
 		this.el.style.top = `${Math.round(Math.min(Math.max(4, y), maxY))}px`;
 
 		this.el.focus({preventScroll:true});
-		if (this.itemButtons.length > 0) {
-			const current = this.itemButtons.findIndex(b => b.dataset.menuId === this.initialId && !b.disabled);
-			this.setActiveIndex(current >= 0 ? current : this.itemButtons.findIndex(b => !b.disabled));
-		}
+		this.activateFirst();
 	}
 
 	public close(): void {
 		if (!this.isOpen) return;
 		this.isOpen = false;
+		this.closeSubmenu();
 		if (PopupMenu.current === this) PopupMenu.current = null;
 		this.triggerEl?.classList.remove("cb-dropdown-open");
 		this.triggerEl?.setAttribute("aria-expanded", "false");
@@ -183,20 +204,137 @@ export class PopupMenu {
 		}
 	}
 
-	private move(direction: number): void {
-		for(let step=1;step<=this.itemButtons.length;step++){const i=(this.activeIndex+direction*step+this.itemButtons.length)%this.itemButtons.length;if(!this.itemButtons[i].disabled){this.setActiveIndex(i);this.itemButtons[i].scrollIntoView({block:"nearest"});break;}}
+	private activate(index: number): void {
+		if (index < 0) return;
+		this.closeSubmenu();
+		this.setActiveIndex(index);
+		this.itemButtons[index].scrollIntoView({block:"nearest"});
 	}
 
-	private pick(btn: HTMLButtonElement): void {
+	private activateFirst(): void {
+		const current = this.itemButtons.findIndex(b => b.dataset.menuId === this.initialId && !b.disabled);
+		this.setActiveIndex(current >= 0 ? current : this.itemButtons.findIndex(b => !b.disabled));
+	}
+
+	private move(direction: number): void {
+		const count = this.itemButtons.length;
+		const from = this.activeIndex < 0 && direction < 0 ? 0 : this.activeIndex;
+		for (let step = 1; step <= count; step++) {
+			const i = (from + direction * step + count * step) % count;
+			if (!this.itemButtons[i].disabled) { this.activate(i); break; }
+		}
+	}
+
+	private root(): PopupMenu {
+		return this.parentMenu?.root() ?? this;
+	}
+
+	private deepest(): PopupMenu {
+		return this.submenu?.deepest() ?? this;
+	}
+
+	private contains(target: Node): boolean {
+		return this.el.contains(target) || (this.submenu?.contains(target) ?? false);
+	}
+
+	private cancelSwitch(): void {
+		window.clearTimeout(this.switchTimer);
+		this.switchTimer = 0;
+	}
+
+	/** The pointer reached this submenu: no pending switch above may close it. */
+	private keepOpen(): void {
+		for (let menu: PopupMenu = this; menu.parentMenu; menu = menu.parentMenu) {
+			const parent = menu.parentMenu;
+			parent.cancelSwitch();
+			parent.setActiveIndex(parent.itemButtons.indexOf(parent.submenuButton!));
+		}
+	}
+
+	private hover(index: number): void {
+		const button = this.itemButtons[index];
+		// Keys follow the pointer between a menu and its submenu.
+		if (this.parentMenu || this.submenu) this.el.focus({preventScroll:true});
+		this.setActiveIndex(index);
+		this.cancelSwitch();
+		if (!this.submenu) this.openSubmenu(button);
+		else if (this.submenuButton !== button) this.switchTimer = window.setTimeout(() => this.openSubmenu(button), SUBMENU_SWITCH_DELAY);
+		else this.submenu.setActiveIndex(-1);
+	}
+
+	/** Shows the submenu of this row, or just closes the open one if the row has none. */
+	private openSubmenu(button: HTMLButtonElement): void {
+		if (this.submenuButton === button) { this.cancelSwitch(); return; }
+		this.closeSubmenu();
+		const entry = this.entryByButton.get(button);
+		if (entry?.kind !== "submenu") return;
+		const menu = new PopupMenu({...this.options, entries: entry.entries, initialId: undefined, onClose: undefined});
+		menu.parentMenu = this;
+		menu.el.setAttribute("aria-label", entry.label);
+		for (const token of ["--accent", "--accent-dim"]) menu.el.style.setProperty(token, this.el.style.getPropertyValue(token));
+		this.submenu = menu;
+		this.submenuButton = button;
+		this.submenuScrollTop = this.el.scrollTop;
+		button.classList.add("cb-popup-menu__item--open");
+		button.setAttribute("aria-expanded", "true");
+
+		// Measured with the whole window available, then placed beside the parent row.
+		menu.el.style.setProperty("--menu-top", "4px");
+		menu.el.style.left = "0px";
+		menu.el.style.top = "0px";
+		document.body.appendChild(menu.el);
+		const parentRect = this.el.getBoundingClientRect();
+		const size = menu.el.getBoundingClientRect();
+		const overlap = parseFloat(getComputedStyle(menu.el).getPropertyValue("--submenu-overlap")) || 0;
+		let x = parentRect.right - overlap;
+		if (x + size.width > window.innerWidth - 4) x = Math.max(4, parentRect.left - size.width + overlap);
+		const y = button.getBoundingClientRect().top - (menu.itemButtons[0]?.offsetTop ?? 0);
+		menu.el.style.left = `${Math.round(x)}px`;
+		menu.el.style.top = `${Math.round(Math.max(4, Math.min(y, window.innerHeight - size.height - 4)))}px`;
+	}
+
+	private closeSubmenu(): void {
+		this.cancelSwitch();
+		if (!this.submenu) return;
+		this.submenu.closeSubmenu();
+		this.submenu.el.remove();
+		this.submenu = null;
+		this.submenuButton?.classList.remove("cb-popup-menu__item--open");
+		this.submenuButton?.setAttribute("aria-expanded", "false");
+		this.submenuButton = null;
+	}
+
+	private enterSubmenu(button: HTMLButtonElement): void {
+		this.setActiveIndex(this.itemButtons.indexOf(button));
+		this.openSubmenu(button);
+		this.submenu?.el.focus({preventScroll:true});
+		this.submenu?.activateFirst();
+	}
+
+	/** Closes this submenu only and returns the keys to its parent. */
+	private leaveSubmenu(): void {
+		const parent = this.parentMenu!;
+		const index = parent.itemButtons.indexOf(parent.submenuButton!);
+		parent.closeSubmenu();
+		parent.setActiveIndex(index);
+		parent.el.focus({preventScroll:true});
+	}
+
+	private pick(btn: HTMLButtonElement, byKeyboard = false): void {
 		if (btn.disabled) return;
 		const entry = this.entryByButton.get(btn);
-		this.close();
+		if (entry?.kind === "submenu") {
+			if (byKeyboard) this.enterSubmenu(btn);
+			else this.openSubmenu(btn);
+			return;
+		}
+		this.root().close();
 		entry?.onSelect?.();
 	}
 
 	private onDocPointerDown = (e: PointerEvent): void => {
 		const target = e.target as Node | null;
-		if (target && (this.el.contains(target) || this.anchorEl?.contains(target))) return;
+		if (target && (this.contains(target) || this.anchorEl?.contains(target))) return;
 		this.close();
 	};
 
@@ -204,31 +342,39 @@ export class PopupMenu {
 		if (e.key === "Escape") {
 			e.preventDefault();
 			e.stopPropagation();
-			this.close();
+			const deepest = this.deepest();
+			if (deepest.parentMenu) deepest.leaveSubmenu();
+			else this.close();
 		}
 	};
 
 	private onKeyDown = (e: KeyboardEvent): void => {
-		if (e.key === "Tab") { this.close(); return; }
+		if (e.key === "Tab") { this.root().close(); return; }
 		if (!this.itemButtons.length) return;
+		const active = this.itemButtons[this.activeIndex];
 		if (e.key === "ArrowDown") {
 			e.preventDefault();
 			this.move(1);
 		} else if (e.key === "ArrowUp") {
 			e.preventDefault();
 			this.move(-1);
+		} else if (e.key === "ArrowRight") {
+			e.preventDefault();
+			if (active && this.entryByButton.get(active)?.kind === "submenu") this.enterSubmenu(active);
+		} else if (e.key === "ArrowLeft") {
+			e.preventDefault();
+			if (this.submenu) this.closeSubmenu();
+			else if (this.parentMenu) this.leaveSubmenu();
 		} else if (e.key === "Home") {
 			e.preventDefault();
 			const current = this.itemButtons.findIndex(b => b.dataset.menuId === this.initialId && !b.disabled);
-			this.setActiveIndex(current >= 0 ? current : this.itemButtons.findIndex(b => !b.disabled));
+			this.activate(current >= 0 ? current : this.itemButtons.findIndex(b => !b.disabled));
 		} else if (e.key === "End") {
 			e.preventDefault();
-			this.setActiveIndex(this.itemButtons.map(b => !b.disabled).lastIndexOf(true));
+			this.activate(this.itemButtons.map(b => !b.disabled).lastIndexOf(true));
 		} else if (e.key === "Enter" || e.key === " ") {
 			e.preventDefault();
-			if (this.activeIndex >= 0) {
-				this.pick(this.itemButtons[this.activeIndex]);
-			}
+			if (active) this.pick(active, true);
 		}
 	};
 }

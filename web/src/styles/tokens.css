@@ -4,6 +4,18 @@
  */
 :root {
     --checkbox-size: 18px;
+    /* Export channel list: rows, and the height of the rest of the window so the list never pushes it off screen. */
+    --export-stem-row-height: 22px;
+    --export-stem-rows-max: 8;
+    --export-stem-rows-min: 3;
+    --export-stem-window-rest: 420px;
+    /* Thin scroll bar (docs/design/handoff-edit-menu.md section 1). */
+    --thin-scroll-thumb-width: 4px;
+    --thin-scroll-thumb-edge: 3px;
+    --thin-scroll-thumb-radius: 2px;
+    --thin-scroll-thumb-inset: 4px;
+    /* How far a submenu overlaps its parent menu. */
+    --submenu-overlap: 2px;
     /* Typography */
     --font-sans: 'Roboto', sans-serif;
     --font-mono: 'Roboto Mono', monospace;
@@ -340,6 +352,10 @@
 :root {
     --seq-lane-pitch: 114px;
     --seq-header-height: 18px;
+    --seq-mode-control-height: 20px;
+    --seq-mode-gap: 6px;
+    --seq-mode-header-height: calc(var(--seq-mode-control-height) + var(--seq-mode-gap));
+    --seq-mode-width: 96px;
     --seq-graph-left: 30px;
     --seq-graph-width: 178px;
     --seq-graph-height: 68px;

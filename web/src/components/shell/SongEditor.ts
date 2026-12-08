@@ -8,7 +8,7 @@ import { QuickWinsPrompt } from "../prompts/QuickWinsPrompt";
 import { Dialog } from "../ui/Dialog";
 import { BPM_MIN_CENTI, BPM_MAX_CENTI, BPM_SLIDER_MIN, BPM_SLIDER_MAX } from "../../model/song-params";
 import { TopbarFeatures } from "../ui/TopbarFeatures";
-import {ChangeSetNotesInstrument} from "../../document/instrumentModes";
+import {ChangeSelectInstrument, ChangeSetNotesInstrument} from "../../document/instrumentModes";
 import {ChangeChordsToArpeggio, planChordArpeggio} from "../../document/chord-arpeggio";
 import {ChordArpeggioPrompt} from "../prompts/ChordArpeggioPrompt";
 import { DevicePanel } from "../panels/DevicePanel";
@@ -23,6 +23,8 @@ import { html, svgElement } from "../shell/html";
 
 import { PatternEditor, TrackEditor, LoopEditor, BarScrollBar, OctaveScrollBar, Piano } from "./EditorMounts";
 import { ChorusPrompt } from "../prompts/ChorusPrompt";
+import { TipPrompt } from "../prompts/TipPrompt";
+import { isTextEntryTarget } from "./text-entry";
 import { applyNewSongDevices } from "../../document/default-device";
 import { InstrumentTypePrompt } from "../prompts/InstrumentTypePrompt";
 import { SongDurationPrompt } from "../prompts/SongDurationPrompt";
@@ -198,43 +200,53 @@ SOFTWARE.
         private readonly _editMenuButton = new MenuButton({icon:"edit",label:"Edit",menuWidth:280,entries:()=>[
             {kind:"item",id:"undo",label:"Undo",shortcut:"Z",disabled:!this._doc.hasUndoHistory(),onSelect:()=>this._doc.undo()},
             {kind:"item",id:"redo",label:"Redo",shortcut:"Y",disabled:!this._doc.hasRedoHistory(),onSelect:()=>this._doc.redo()},
-            {kind:"heading",label:"Pattern"},
+            {kind:"divider"},
+            {kind:"item",id:"cut",label:"Cut",shortcut:"X",onSelect:()=>this._cut()},
             {kind:"item",id:"copy",label:"Copy",shortcut:"C",onSelect:()=>this._copy()},
             {kind:"item",id:"paste",label:"Paste Notes",shortcut:"V",disabled:!this._canPaste(),onSelect:()=>this._paste()},
             {kind:"item",id:"pasteNumbers",label:"Paste Numbers",shortcut:"Ctrl+Shift+V",onSelect:()=>this._trackKey(86,true,true)},
-            {kind:"item",id:"nextPattern",label:"Next Unused",shortcut:"N",onSelect:()=>this._trackKey(78)},
-            {kind:"item",id:"duplicatePatterns",label:"Duplicate Reused",shortcut:"D",onSelect:()=>this._trackKey(68)},
-            {kind:"heading",label:"Select"},
+            {kind:"divider"},
             {kind:"item",id:"selectAll",label:"Select All",shortcut:"A / Ctrl+A",onSelect:()=>this._trackKey(65)},
             {kind:"item",id:"selectChannel",label:"Select Channel",shortcut:"Shift+A",onSelect:()=>this._trackKey(65,true)},
-            {kind:"heading",label:"Notes"},
-            {kind:"item",id:"transposeUp",label:"Move Up",shortcut:"+",onSelect:()=>this._transpose(true)},
-            {kind:"item",id:"transposeDown",label:"Move Down",shortcut:"−",onSelect:()=>this._transpose(false)},
-            {kind:"item",id:"transposeOctaveUp",label:"Octave Up",shortcut:"Shift +",onSelect:()=>this._transpose(true,true)},
-            {kind:"item",id:"transposeOctaveDown",label:"Octave Down",shortcut:"Shift −",onSelect:()=>this._transpose(false,true)},
-            {kind:"item",id:"forceRhythm",label:"Snap to Rhythm",onSelect:()=>this._doc.record(new ChangeSnapNotesToRhythm(this._doc))},
-            {kind:"item",id:"chordsToArpeggio",label:"Chords to Arpeggio…",onSelect:()=>this._chordsToArpeggio()},
-            {kind:"item",id:"sideways",label:"Move Notes Sideways…",shortcut:"W",onSelect:()=>this._openPrompt("sideways")},
-            {kind:"item",id:"sidewaysAll",label:"Move All Sideways…",onSelect:()=>this._openPrompt("sidewaysAll")},
-            {kind:"item",id:"playCursor",label:"Play from Cursor",shortcut:"Shift+Space",onSelect:()=>this._playFromCursor()},
-            {kind:"item",id:"seekStart",label:"Go to Song Start",shortcut:"F",onSelect:()=>this._seekToStart()},
-            {kind:"item",id:"seekBar",label:"Go to Current Bar",shortcut:"H",onSelect:()=>this._seekToBar()},
-            {kind:"item",id:"setNotesInstrument",label:"Set to Current Instrument",shortcut:"Shift+I",onSelect:()=>this._doc.record(new ChangeSetNotesInstrument(this._doc))},
-            {kind:"item",id:"copyInstrument",label:"Copy Instrument",shortcut:"Shift+C",onSelect:()=>this._devicePanel.copyInstrument()},
-            {kind:"item",id:"pasteInstrument",label:"Paste Instrument",shortcut:"Shift+V",onSelect:()=>this._devicePanel.pasteInstrument()},
-            {kind:"item",id:"pasteSelective",label:"Paste Instrument Selectively",shortcut:"Alt+V",onSelect:()=>this._devicePanel.pasteInstrument(true)},
-            {kind:"item",id:"selectivePasteOptions",label:"Selective Paste Options…",shortcut:"Ctrl+Alt+V",onSelect:()=>this._openPrompt("selectivePaste")},
-            {kind:"item",id:"exportInstrument",label:"Export Instrument…",onSelect:()=>this._openPrompt("exportInstrument")},
-            {kind:"item",id:"copyPreset",label:"Copy Preset JSON",onSelect:()=>{void this._copyText(presetText(this._doc));}},
-            {kind:"item",id:"importInstrument",label:"Import Instrument…",onSelect:()=>this._openPrompt("importInstrument")},
-            {kind:"heading",label:"Bars and Channels"},
-            {kind:"item",id:"insertBar",label:"Insert Bars",shortcut:"Enter",onSelect:()=>this._insertBar()},
-            {kind:"item",id:"deleteBar",label:activeNoteSelection(this._doc)?"Delete Selected Notes":"Delete Bars",shortcut:"Backspace",onSelect:()=>this._deleteBar()},
-            {kind:"item",id:"insertChannel",label:"Insert Channel",shortcut:"Ctrl+Enter",onSelect:()=>this._trackKey(13,false,true)},
-            {kind:"item",id:"deleteChannels",label:"Delete Channels",shortcut:"Ctrl+Backspace",onSelect:()=>this._trackKey(8,false,true)},
-            {kind:"item",id:"mute",label:"Mute Channel",shortcut:"M",onSelect:()=>this._toggleMute()},
-            {kind:"item",id:"solo",label:"Solo Channel",shortcut:"S",onSelect:()=>this._doc.record(new ChangeSoloChannel(this._doc,this._doc.channel))},
-            {kind:"heading",label:"Song"},
+            {kind:"divider"},
+            {kind:"submenu",id:"patternMenu",label:"Pattern",entries:[
+                {kind:"item",id:"nextPattern",label:"Next Unused",shortcut:"N",onSelect:()=>this._trackKey(78)},
+                {kind:"item",id:"duplicatePatterns",label:"Duplicate Reused",shortcut:"D",onSelect:()=>this._trackKey(68)},
+            ]},
+            {kind:"submenu",id:"notesMenu",label:"Notes",entries:[
+                {kind:"item",id:"transposeUp",label:"Move Up",shortcut:"+",onSelect:()=>this._transpose(true)},
+                {kind:"item",id:"transposeDown",label:"Move Down",shortcut:"−",onSelect:()=>this._transpose(false)},
+                {kind:"item",id:"transposeOctaveUp",label:"Octave Up",shortcut:"Shift +",onSelect:()=>this._transpose(true,true)},
+                {kind:"item",id:"transposeOctaveDown",label:"Octave Down",shortcut:"Shift −",onSelect:()=>this._transpose(false,true)},
+                {kind:"item",id:"forceRhythm",label:"Snap to Rhythm",onSelect:()=>this._doc.record(new ChangeSnapNotesToRhythm(this._doc))},
+                {kind:"item",id:"chordsToArpeggio",label:"Chords to Arpeggio…",onSelect:()=>this._chordsToArpeggio()},
+                {kind:"item",id:"sideways",label:"Move Notes Sideways…",shortcut:"W",onSelect:()=>this._openPrompt("sideways")},
+                {kind:"item",id:"sidewaysAll",label:"Move All Sideways…",onSelect:()=>this._openPrompt("sidewaysAll")},
+                {kind:"item",id:"setNotesInstrument",label:activeNoteSelection(this._doc)?"Set Selected Notes to Current Instrument":"Set to Current Instrument",shortcut:"Shift+I",disabled:this._doc.song.instrumentMode!==4,onSelect:()=>this._doc.record(new ChangeSetNotesInstrument(this._doc,activeNoteSelection(this._doc)))},
+            ]},
+            {kind:"submenu",id:"instrumentMenu",label:"Instrument",entries:[
+                {kind:"item",id:"copyInstrument",label:"Copy Instrument",shortcut:"Shift+C",onSelect:()=>this._devicePanel.copyInstrument()},
+                {kind:"item",id:"pasteInstrument",label:"Paste Instrument",shortcut:"Shift+V",onSelect:()=>this._devicePanel.pasteInstrument()},
+                {kind:"item",id:"pasteSelective",label:"Paste Instrument Selectively",shortcut:"Alt+V",onSelect:()=>this._devicePanel.pasteInstrument(true)},
+                {kind:"item",id:"selectivePasteOptions",label:"Selective Paste Options…",shortcut:"Ctrl+Alt+V",onSelect:()=>this._openPrompt("selectivePaste")},
+                {kind:"item",id:"exportInstrument",label:"Export Instrument…",onSelect:()=>this._openPrompt("exportInstrument")},
+                {kind:"item",id:"copyPreset",label:"Copy Preset JSON",onSelect:()=>{void this._copyText(presetText(this._doc));}},
+                {kind:"item",id:"importInstrument",label:"Import Instrument…",onSelect:()=>this._openPrompt("importInstrument")},
+            ]},
+            {kind:"submenu",id:"playbackMenu",label:"Playback",entries:[
+                {kind:"item",id:"playCursor",label:"Play from Cursor",shortcut:"Shift+Space",onSelect:()=>this._playFromCursor()},
+                {kind:"item",id:"seekStart",label:"Go to Song Start",shortcut:"F",onSelect:()=>this._seekToStart()},
+                {kind:"item",id:"seekBar",label:"Go to Current Bar",shortcut:"H",onSelect:()=>this._seekToBar()},
+            ]},
+            {kind:"submenu",id:"barsMenu",label:"Bars and Channels",entries:[
+                {kind:"item",id:"insertBar",label:"Insert Bars",shortcut:"Enter",onSelect:()=>this._insertBar()},
+                {kind:"item",id:"deleteBar",label:activeNoteSelection(this._doc)?"Delete Selected Notes":"Delete Bars",shortcut:"Backspace",onSelect:()=>this._deleteBar()},
+                {kind:"item",id:"insertChannel",label:"Insert Channel",shortcut:"Ctrl+Enter",onSelect:()=>this._trackKey(13,false,true)},
+                {kind:"item",id:"deleteChannels",label:"Delete Channels",shortcut:"Ctrl+Backspace",onSelect:()=>this._trackKey(8,false,true)},
+                {kind:"item",id:"mute",label:"Mute Channel",shortcut:"M",onSelect:()=>this._toggleMute()},
+                {kind:"item",id:"solo",label:"Solo Channel",shortcut:"S",onSelect:()=>this._doc.record(new ChangeSoloChannel(this._doc,this._doc.channel))},
+            ]},
+            {kind:"divider"},
             {kind:"item",id:"samples",label:"Samples…",onSelect:()=>this.openSamples()},
             {kind:"item",id:"duration",label:"Channel Settings…",shortcut:"Q / L",onSelect:()=>this._openPrompt("duration")},
         ]});
@@ -478,6 +490,9 @@ SOFTWARE.
 					case "chorus":
 						this.prompt = new ChorusPrompt(this._doc, this);
 						break;
+					case "pitchShift": case "detune":
+						this.prompt = new TipPrompt(this._doc, promptName);
+						break;
 					default:
 						throw new Error("Unrecognized prompt type.");
 				}
@@ -602,7 +617,6 @@ SOFTWARE.
 		}
 
 		public updateTimeDisplay(): void {
-            this._trackArea.style.setProperty("--track-playhead-x", `${this._doc.synth.playhead * 32}px`);
 			const bpm = this._doc.song.bpm;
 			const beatsPerBar = this._doc.song.beatsPerBar;
 			const seconds = Math.max(0, bpm > 0 ? (this._doc.synth.playhead * beatsPerBar * 6000) / bpm : 0);
@@ -630,12 +644,17 @@ SOFTWARE.
 			// Only text entry and open menus keep the keys; a focused control keeps its own activation keys.
 			const target = event.target instanceof HTMLElement ? event.target : null;
 			if (target) {
-				const textEntry = target.closest("textarea, select, [contenteditable=true], [role=menu]") !== null
-					|| (target instanceof HTMLInputElement && !["checkbox", "radio", "range", "button"].includes(target.type));
-				if (textEntry) return;
+				if (isTextEntryTarget(target)) return;
 				if (!event.shiftKey && (event.key === " " || event.key === "Enter") && target.closest("button, input, [role=slider]")) return;
 			}
-            if(event.shiftKey&&event.code==="KeyI"){event.preventDefault();this._doc.record(new ChangeSetNotesInstrument(this._doc));return;}
+            if(event.shiftKey&&event.code==="KeyI"){event.preventDefault();this._doc.record(new ChangeSetNotesInstrument(this._doc,activeNoteSelection(this._doc)));return;}
+            // Shift+1-9/0 with notes selected in the piano roll (per-note mode): switch to that instrument and give it to the selected notes, one undo step.
+            const noteSel=activeNoteSelection(this._doc),digit=/^Digit[0-9]$/.exec(event.code);
+            if(event.shiftKey&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&digit&&noteSel&&this._doc.song.instrumentMode===4){
+                event.preventDefault();const n=Number(event.code.slice(5)),index=(n===0?10:n)-1;
+                if(index<this._doc.song.channels[this._doc.channel].instruments.length){const group=new ChangeGroup();group.append(new ChangeSelectInstrument(this._doc,index));group.append(new ChangeSetNotesInstrument(this._doc,noteSel));this._doc.record(group);}
+                return;
+            }
             if ((event.ctrlKey || event.metaKey) && (event.code === "KeyO" || event.code === "KeyS")) {event.preventDefault(); event.code === "KeyO" ? this._openPrompt("import") : this._openExportPrompt(); return;}
             if(event.altKey&&!event.shiftKey&&event.code==="KeyV"){event.preventDefault();if(event.ctrlKey||event.metaKey)this._openPrompt("selectivePaste");else this._devicePanel.pasteInstrument(true);return;}
             if(event.shiftKey&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&(event.code==="KeyC"||event.code==="KeyV")){event.preventDefault();event.code==="KeyC"?this._devicePanel.copyInstrument():this._devicePanel.pasteInstrument();return;}
@@ -652,7 +671,7 @@ SOFTWARE.
                 rhythm3: () => this._setRhythm(3), rhythm4: () => this._setRhythm(4),
                 rhythm6: () => this._setRhythm(6), rhythm8: () => this._setRhythm(8), rhythmFree: () => this._setRhythm(24), rhythm12: () => this._setRhythm(12),
                 undo: () => event.shiftKey ? this._doc.redo() : this._doc.undo(),
-                redo: () => this._doc.redo(), copy: () => this._copy(), paste: () => this._paste(),
+                redo: () => this._doc.redo(), copy: () => this._copy(), cut: () => this._cut(), paste: () => this._paste(),
                 seekStart: () => this._seekToStart(), seekBar: () => this._seekToBar(),
                 songLength: () => {if(!event.shiftKey)this._openPrompt("duration");},
                 previous: () => this._seekFromShortcut(false), next: () => this._seekFromShortcut(true),
@@ -710,6 +729,12 @@ SOFTWARE.
 			this._doc.setVolume(Number(this._volumeSlider.value));
 		}
 		
+		// Cut (Studio Box's X): copy, then clear the copied notes; a note-time selection limits both.
+		private _cut(): void {
+			this._copy();
+			this._deleteNotes(activeNoteSelection(this._doc) ?? {start: 0, end: Infinity});
+		}
+
 		private _copy(): void {
 			const selection=this._trackEditor.getSelection();
             numberClipboard.write({channels:this._doc.song.channels.slice(selection.channelStart,selection.channelEnd+1).map(c=>({bars:c.bars.slice(selection.barStart,selection.barEnd+1)}))});

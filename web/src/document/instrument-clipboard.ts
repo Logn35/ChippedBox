@@ -34,7 +34,7 @@ export function saveSelective(s: SelectiveSettings): void { try { localStorage.s
 
 function category(id: string): keyof SelectiveSettings {
     if (id === "filter") return "filter";
-    if (["effect", "chorus", "transition"].includes(id)) return "effects";
+    if (["effect", "chorus", "transition", "pitch_shift", "detune"].includes(id)) return "effects";
     if (id.endsWith("envelope")) return "envelopes";
     if (id === "modulators") return "modulators";
     return "typeSettings";

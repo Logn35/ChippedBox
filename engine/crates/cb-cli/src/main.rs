@@ -6,6 +6,8 @@ mod levels;
 mod seek_check;
 #[cfg(feature="test-fixture")]
 mod sample_inputs;
+#[cfg(feature = "test-fixture")]
+mod trace;
 mod render;
 mod vectors;
 /// Corpus/fixture fragments are BARE links (the frozen legacy decoder reads them bare); the model needs the
@@ -34,6 +36,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let cmd = a.get(1).map(String::as_str).unwrap_or("");
     #[cfg(feature = "test-fixture")]
     if cmd == "seek-check" { return seek_check::run(&a); }
+    #[cfg(feature = "test-fixture")]
+    if cmd == "trace" { return trace::run(&a); }
     #[cfg(feature = "test-fixture")]
     if cmd == "levels" {
         return levels::run(&a);

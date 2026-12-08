@@ -12,7 +12,9 @@ import { DisclosureButton } from "../ui/DisclosureButton";
 import { CheckboxRow } from "../ui/CheckboxRow";
 import { SelectRow } from "../ui/SelectRow";
 import { InstrumentDropdown } from "../ui/InstrumentDropdown";
-import {ChangeChannelInstrument, ChangeSelectInstrument} from "../../document/instrumentModes";
+import {ChangeChannelInstrument, ChangeSelectInstrument, ChangeSetNotesInstrument} from "../../document/instrumentModes";
+import {activeNoteSelection} from "../../document/note-selection";
+import {isTextEntryTarget} from "../shell/text-entry";
 import { DpcmPanel } from "./DpcmPanel";
 import { SequenceLane } from "../ui/SequenceLane";
 import { type PopupMenuEntry } from "../ui/PopupMenu";
@@ -28,10 +30,14 @@ import { deviceRegistry, descriptor, type ParamDescriptor } from "../../model/de
 import { ChangeInstrumentParam, readParam } from "../../document/ChangeInstrumentParam";
 import { ChangeInstrumentDevice } from "../../document/ChangeInstrumentDevice";
 import type { SongDocument } from "../../document/SongDocument";
-import { Slider } from "../ui/Slider";
+import { Slider, type SliderMarker } from "../ui/Slider";
 import { Checkbox } from "../ui/Checkbox";
 import { defaultModClock } from "../../document/modulators";
 import type { Modulator } from "../../model/devices";
+
+type SequenceItem = {id:string;key:number;neutral:number;name:string;keys?:number[]};
+const ARPEGGIO_MODES = ["arpeggio","arpeggio_fixed","arpeggio_relative"];
+const ARPEGGIO_MODE_LABELS = ["Absolute","Fixed","Relative"];
 import { customWidgets } from "./customWidgets";
 const {div, span, text, input, button} = html;
 type Device = typeof deviceRegistry.devices[number];
@@ -90,7 +96,7 @@ export class DevicePanel {
         this.doc.notifier.changed();this.doc.notifier.notifyWatchers();this.render();
     };
     private dpcm?: DpcmPanel;
-    private readonly effects = ["transition", "chorus", "effect", "filter", "reverb"];
+    private readonly effects = ["transition", "pitch_shift", "detune", "chorus", "effect", "filter", "reverb"];
     private readonly effectList = div({className:"cb-effect-list"});
     private sectionMenu(title: string, entries: () => PopupMenuEntry[]): HTMLButtonElement {
         const dropdown = new InstrumentDropdown({ariaLabel:title+" menu",entries,value:()=>entries().flatMap(e=>e.kind==="item"&&e.checked?[e.id]:[]),accent:true,multi:true,disclosure:true,
@@ -127,7 +133,8 @@ export class DevicePanel {
                 if(id.startsWith("noise-")){
                     const change=new ChangeSequence();
                     change.append(this.change("noise_type",Number(id.slice(6))));
-                    for(const effect of this.effects)if(effect in this.instrument.state.params)change.append(this.change(effect,0));
+                    const noise=deviceRegistry.devices.find(d=>d.key===this.instrument.state.device)!;
+                    for(const effect of this.effects)if(effect in this.instrument.state.params)change.append(this.change(effect,this.neutral(noise,effect)));
                     this.doc.record(change);
                 }else this.doc.record(new ChangeInstrumentDevice(this.doc,this.doc.channel,this.doc.getCurrentInstrument(),deviceRegistry.devices.find(d=>d.id===id)!.key));
                 // Reverb belongs to the song; changing an instrument does not change it.
@@ -165,10 +172,10 @@ export class DevicePanel {
         this.updates.push(()=>{volume.setValue(this.instrument.volume);pan.setValue(this.instrument.pan);});
         const effectEntries=():PopupMenuEntry[]=>{
             const d=deviceRegistry.devices.find(d=>d.key===this.instrument.state.device)!;
-            return ([["Tone",["filter"]],["Pitch",["transition","effect"]],["Space",["chorus","reverb"]]] as [string,string[]][]).flatMap(([group,ids],index)=>[...(index?[{kind:"divider"} as PopupMenuEntry]:[]),{kind:"heading",label:group} as PopupMenuEntry,...ids.filter(id=>id==="reverb"||d.params.some(u=>u.param===id)).map((id):PopupMenuEntry=>({kind:"item",id,label:id==="reverb"?"Reverb":descriptor(id).name}))]);
+            return ([["Tone",["filter"]],["Pitch",["transition","pitch_shift","detune","effect"]],["Space",["chorus","reverb"]]] as [string,string[]][]).flatMap(([group,ids],index)=>[...(index?[{kind:"divider"} as PopupMenuEntry]:[]),{kind:"heading",label:group} as PopupMenuEntry,...ids.filter(id=>this.hosts(d,id)).map((id):PopupMenuEntry=>({kind:"item",id,label:id==="reverb"?"Reverb":descriptor(id).name}))]);
         };
         const effectsDropdown=new InstrumentDropdown({ariaLabel:"Effects menu",entries:effectEntries,accent:true,multi:true,disclosure:true,
-            value:()=>{const d=deviceRegistry.devices.find(d=>d.key===this.instrument.state.device)!;return this.effects.filter(id=>(id==="reverb"||d.params.some(u=>u.param===id))&&this.effectEnabled(d,id));},
+            value:()=>{const d=deviceRegistry.devices.find(d=>d.key===this.instrument.state.device)!;return this.effects.filter(id=>this.hosts(d,id)&&this.effectEnabled(d,id));},
             onChange:id=>{
                 const d=deviceRegistry.devices.find(d=>d.key===this.instrument.state.device)!,neutral=this.neutral(d,id);
                 this.rememberVisibility();
@@ -215,7 +222,7 @@ export class DevicePanel {
                 if(this.effects.includes(row.param)){
                     const item=new EffectItem({title:descriptor(row.param).name,controls:[control]});
                     item.el.dataset.effect=row.param;effectPanel.append(item.el);const id=row.param;
-                    this.updates.push(()=>{item.el.hidden=!this.effectEnabled(d,id);});
+                    this.updates.push(()=>{item.el.hidden=!this.effectEnabled(d,id)||!this.hosts(d,id);});
                 }else if(sweep)sweepRows.append(control);else if(this.effective(d,row.param).advanced)advanced.append(control);else panel.append(control);
             }
             if(d.id==="2a03_pulse"){
@@ -228,10 +235,15 @@ export class DevicePanel {
             if(advanced.children.length>1){panel.append(advanced);this.updates.push(()=>{advanced.hidden=!Array.from(advanced.children).slice(1).some(c=>(c as HTMLElement).style.display!=="none");});}
             if(groups.length){
                 const lanes=div({className:"cb-sequences"});
-                const items: {id:string;key:number;neutral:number;name:string}[]=[];
-                const section=new SectionBox({title:"Sequences",glyph:"\u25bc",buttonLabel:"Sequences menu",cornerButton:this.sectionMenu("Sequences",()=>items.filter(t=>this.laneApplies(t.id)).map(t=>({kind:"item",id:t.id,label:t.name,checked:this.mods().some(m=>m.target===t.key),onSelect:()=>{
+                const items: SequenceItem[]=[];
+                const section=new SectionBox({title:"Sequences",glyph:"\u25bc",buttonLabel:"Sequences menu",cornerButton:this.sectionMenu("Sequences",()=>items.filter(t=>this.laneApplies(t.id)).map(t=>({kind:"item",id:t.id,label:t.name,checked:this.mods().some(m=>(t.keys??[t.key]).includes(m.target)),onSelect:()=>{
+                    // Arpeggio: one menu item for all three FT modes; it removes whichever are present and restores the last-used mode.
+                    if(t.keys){const keys=t.keys,present=this.mods().filter(m=>keys.includes(m.target));
+                        if(present.length){this.cache().set("seq:arpeggio",structuredClone(present));this.doc.record(this.changeMods(this.mods().filter(m=>!keys.includes(m.target))));}
+                        else this.doc.record(this.changeMods([...this.mods(),...((this.cache().get("seq:arpeggio") as Modulator[]|undefined)??[{target:t.key,clock:defaultModClock(),values:[t.neutral],loop:0}])]));
+                        return;}
                     const old=this.mods().find(m=>m.target===t.key);let list=this.mods().filter(m=>m.target!==t.key);
-                    if(old)this.cache().set("seq:"+t.key,structuredClone(old));else list=[...list,(this.cache().get("seq:"+t.key) as Modulator|undefined)??{target:t.key,clock:defaultModClock(),values:[t.neutral],loop:0}];
+                    if(old)this.cache().set("seq:"+t.key,structuredClone(old));else list=[...list,(this.cache().get("seq:"+t.key) as Modulator|undefined)??{target:t.key,clock:defaultModClock(),values:[t.id==="volume4"&&this.instrument.state.device===4&&this.value("pulse_waveform")===1?1:t.neutral],loop:0}];
                     this.doc.record(this.changeMods(list));
                 }})))});section.content.append(lanes);
                 this.left.append(section.el);
@@ -260,14 +272,26 @@ export class DevicePanel {
             else if(e.key==="ArrowLeft")index=(current+count-1)%count;
             else return;
             e.preventDefault();if(index>=count)return;
-            this.doc.record(new ChangeSelectInstrument(this.doc,index));
+            // Shift+digit with piano roll notes selected (per-note mode) also gives them the instrument, as from the editor.
+            const noteSel=e.shiftKey&&this.doc.song.instrumentMode===4?activeNoteSelection(this.doc):null;
+            if(noteSel){const group=new ChangeGroup();group.append(new ChangeSelectInstrument(this.doc,index));group.append(new ChangeSetNotesInstrument(this.doc,noteSel));this.doc.record(group);}
+            else this.doc.record(new ChangeSelectInstrument(this.doc,index));
             requestAnimationFrame(()=>this.tabs.querySelector<HTMLButtonElement>(`[aria-label="Instrument ${index+1}"]`)?.focus());
         });
-        this.container.addEventListener("keydown",e=>e.stopPropagation());
+        // Keys stay inside the panel only while typing, or when one of its controls already used them (tab arrows, slider arrows).
+        // Everything else reaches the editor, so Z undoes right after dragging a slider here.
+        this.container.addEventListener("keydown",e=>{if(e.defaultPrevented||isTextEntryTarget(e.target))e.stopPropagation();});
         document.addEventListener("keydown",this.clipboardKey,true);window.addEventListener("popstate",this.restoreVisibility);
     }
     private neutral(d:Device,id:string):number{return id==="reverb"?0:id==="chorus"?0:id==="filter"||id==="transition"||id==="effect"?0:Number(this.effective(d,id).default);}
     private effectEnabled(d:Device,id:string):boolean{return this.cache().has("enabled:"+id);}
+    /** Whether the current instrument can use the effect; the descriptor's enabled_when excludes DPCM from the pitch effects. */
+    private hosts(d:Device,id:string):boolean{
+        if(id==="reverb")return true;
+        if(!d.params.some(u=>u.param===id))return false;
+        const cond=deviceRegistry.effects.find(e=>e.id===id)?.enabled_when;
+        return !cond||!d.params.some(u=>u.param===cond.param)||cond.values.includes(this.value(cond.param));
+    }
     private mods():Modulator[]{return (readParam(this.instrument,"modulators") as Modulator[])??[];}
     private changeMods(list:Modulator[],gesture?:object):ChangeInstrumentParam{return new ChangeInstrumentParam(this.doc,this.doc.channel,this.doc.getCurrentInstrument(),"modulators",list,gesture);}
     private clipboardKey=(e:KeyboardEvent):void=>{if(!e.shiftKey||e.ctrlKey||e.metaKey||this.doc.prompt||(e.target as HTMLElement).closest("input,textarea,select,[role=menu]"))return;if(e.code==="KeyC"||e.code==="KeyV"){e.preventDefault();e.stopImmediatePropagation();if(e.code==="KeyC")this.copyInstrument();else this.pasteInstrument();}};
@@ -299,6 +323,18 @@ export class DevicePanel {
     }
     private param(d: Device, id: string, override: string | null | undefined, css: string, openPrompt: (name: string) => void): HTMLElement {
         const p = this.effective(d, id);
+        // Detune (JummBox-style): cents with a typed box and a notch at 0, which is no detune at all.
+        if(id==="detune"){
+            let gesture:object|undefined,pending:ChangeInstrumentParam|undefined;
+            const row=new SliderNumberRow({accent:true,label:(override??p.name)+":",min:p.min,max:p.max,value:this.value(id),centerTick:true,onLabelClick:()=>openPrompt("detune"),
+                onInput:value=>{gesture??={};pending=new ChangeInstrumentParam(this.doc,this.doc.channel,this.doc.getCurrentInstrument(),id,value,gesture);this.doc.setProspectiveChange(pending);},
+                onCommit:()=>{if(pending)this.doc.record(pending);pending=undefined;gesture=undefined;}});
+            row.el.dataset.paramRow=id;
+            this.updates.push(()=>{if(!gesture)row.setValue(this.value(id));row.slider.el.title=`${this.value(id)} cent(s)`;});
+            const use=d.params.find(u=>u.param===id)!,cond=use.visible_when??p.visible_when;
+            const wrapped=panelRow(row.el);this.updates.push(()=>{wrapped.style.display=!cond||cond.values.includes(this.value(cond.param))?"":"none";});
+            return wrapped;
+        }
         if(id==="feedback_amplitude"){
             const p=this.effective(d,id);let gesture:object|undefined,pending:ChangeInstrumentParam|undefined;
             const row=new SliderNumberRow({accent:true,label:(override??p.name)+":",min:p.min,max:p.max,value:this.value(id),onInput:value=>{gesture??={};pending=new ChangeInstrumentParam(this.doc,this.doc.channel,this.doc.getCurrentInstrument(),id,value,gesture);this.doc.setProspectiveChange(pending);},onCommit:()=>{if(pending)this.doc.record(pending);pending=undefined;gesture=undefined;}});
@@ -307,13 +343,14 @@ export class DevicePanel {
         const row = panelRow(div({className: css}));
         const name = override ?? p.name;
         const caption = label(name + (p.kind === "bool" ? ":" : ": "));
-        if (id === "chorus") {
+        const tip = ({chorus: "chorus", pitch_shift: "pitchShift", detune: "detune"} as Record<string, string>)[id];
+        if (tip) {
             caption.classList.add("tip");
             caption.setAttribute("role", "button");
             caption.tabIndex = 0;
-            caption.addEventListener("click", () => openPrompt("chorus"));
+            caption.addEventListener("click", () => openPrompt(tip));
             caption.addEventListener("keydown", event => {
-                if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openPrompt("chorus"); }
+                if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openPrompt(tip); }
             });
         }
         row.append(caption);
@@ -338,6 +375,11 @@ export class DevicePanel {
         } else {
             const slider = this.parameterSlider(d, id, name);
             row.append(slider.el); this.updates.push(() => slider.setValue(this.value(id)));
+            // BeepBox's hover text, and its octave and fifth marks on pitch shift.
+            if (id === "pitch_shift") this.updates.push(() => {
+                slider.el.title = `${this.value(id) - Number(p.default)} semitone(s)`;
+                slider.setMarkers(pitchShiftMarkers(this.doc.showFifth));
+            });
         }
         const use = d.params.find(u => u.param === id)!;
         const cond = use.visible_when ?? p.visible_when;
@@ -374,8 +416,8 @@ export class DevicePanel {
         const p = this.effective(d, id);
         let gesture: object | undefined, pending: ChangeInstrumentParam | undefined;
         return new Slider({accent:true,min:p.min,max:p.max,value:Number(p.default),ariaLabel:label,
-            onInput:value=>{gesture??={};pending=this.change(id,value);pending.gestureId=gesture;this.doc.setProspectiveChange(pending);},
-            onCommit:()=>{if(pending)this.doc.record(pending);pending=undefined;gesture=undefined;}});
+            onInput:value=>{if(!gesture&&this.effects.includes(id))this.rememberVisibility();gesture??={};pending=this.change(id,value);pending.gestureId=gesture;this.doc.setProspectiveChange(pending);},
+            onCommit:()=>{if(pending)this.doc.record(pending);pending=undefined;gesture=undefined;if(this.effects.includes(id))requestAnimationFrame(()=>this.rememberVisibility());}});
     }
     private operator(d: Device, prefix: string, index: number, css: string, target: HTMLElement): void {
         const frequency = this.dropdown(prefix+"frequency", this.effective(d, prefix+"frequency").labels,()=>this.value(prefix+"frequency"),value=>this.doc.record(this.change(prefix+"frequency",value)),"Frequency","var(--fm-frequency-width)");
@@ -393,23 +435,36 @@ export class DevicePanel {
     }
     /** The saw (pulse_waveform 1) has no duty; only the saw has the volume high bit. */
     private laneApplies(id:string):boolean{return id==="duty"?this.value("pulse_waveform")!==1:id!=="saw_volume_high"||this.value("pulse_waveform")===1;}
-    private sequence(d:Device,row:Row,target:HTMLElement,items:{id:string;key:number;neutral:number;name:string}[]):void{
+    private sequence(d:Device,row:Row,target:HTMLElement,items:SequenceItem[]):void{
         const id=({duty_seq:"duty",volume_seq:"volume4",pitch_seq:"pitch_coarse",hi_pitch_seq:"pitch_fine",arp_seq:"arpeggio",period_pitch_seq:"period_pitch",period_hi_pitch_seq:"period_hi_pitch",arp_fixed_seq:"arpeggio_fixed",arp_relative_seq:"arpeggio_relative",noise_mode_seq:"noise_mode",saw_high_seq:"saw_volume_high"} as Record<string,string>)[row.group!];
         const spec=deviceRegistry.mod_targets.find(t=>t.id===id)!;
         const duty=id==="duty"?this.effective(d,"wave"):null;
         const neutral=id==="duty"&&d.id==="vrc6"?0:spec.neutral;
-        // The hardware devices have three FT arpeggio modes as separate lanes; say which one this is.
-        const title=id==="arpeggio"&&d.id!=="noise"?"Arpeggio (absolute)":spec.name;
-        items.push({id,key:spec.key,neutral,name:title});
+        // The hardware devices have FT's three arpeggio modes. Songs keep them as three targets (old songs unchanged);
+        // the panel shows each present one as an "Arpeggio" lane with a mode dropdown, and one menu item for all three.
+        const arpModes=d.id!=="noise"&&ARPEGGIO_MODES.includes(id)?ARPEGGIO_MODES.map(m=>deviceRegistry.mod_targets.find(t=>t.id===m)!):null;
+        const title=arpModes?"Arpeggio":spec.name;
+        if(!arpModes)items.push({id,key:spec.key,neutral,name:title});
+        else if(id==="arpeggio")items.push({id,key:spec.key,neutral,name:title,keys:arpModes.map(t=>t.key)});
+        const modes=arpModes?{labels:ARPEGGIO_MODE_LABELS,value:()=>ARPEGGIO_MODES.indexOf(id),
+            disabled:(i:number)=>this.mods().some(m=>m.target===arpModes[i].key),
+            // Switching mode keeps the steps, loop and release (as FamiTracker does), clamped to the new mode's range.
+            onChange:(i:number)=>{const from=this.mods().find(m=>m.target===spec.key),to=arpModes[i];if(!from||to.key===spec.key||this.mods().some(m=>m.target===to.key))return;
+                this.doc.record(this.changeMods([...this.mods().filter(m=>m!==from),{...from,target:to.key,values:from.values.map(v=>Math.max(to.min,Math.min(to.max,v)))}]));}}:undefined;
         let gesture:object|undefined;let pending:ChangeInstrumentParam|undefined;
-        const lane=new SequenceLane({title,min:spec.min,max:duty?.max??spec.max,isDuty:id==="duty",levelLabels:duty?.labels,data:{values:[neutral]},
+        const lane=new SequenceLane({title,modes,min:spec.min,max:duty?.max??spec.max,isDuty:id==="duty",levelLabels:duty?.labels,data:{values:[neutral]},
             onInput:data=>{gesture??={};const old=this.mods().find(m=>m.target===spec.key);const m={...old,target:spec.key,clock:old?.clock??defaultModClock(),...data};delete m.loop;delete m.release;if(data.loop!==undefined)m.loop=data.loop;if(data.release!==undefined)m.release=data.release;
                 pending=this.changeMods([...this.mods().filter(m=>m.target!==spec.key),m],gesture);this.doc.setProspectiveChange(pending);},
             onCommit:()=>{if(pending)this.doc.record(pending);pending=undefined;gesture=undefined;}});
         lane.el.dataset.target=id;target.append(lane.el);
         this.updates.push(()=>{const m=this.mods().find(m=>m.target===spec.key);lane.el.hidden=!m||!this.laneApplies(id);
             // The saw has no duty: its FT volume level selects the accumulator rate (2 x level).
-            if(id==="volume4"&&d.id==="vrc6")lane.setTitle(this.value("pulse_waveform")===1?"Volume (rate)":spec.name);if(m&&!gesture)lane.setData(m);});
+            // The 2A03 triangle has no volume levels: any value above 0 plays at full volume.
+            if(id==="volume4"&&d.id==="vrc6")lane.setTitle(this.value("pulse_waveform")===1?"Volume (rate)":spec.name);
+            // Its sequence is therefore 0 (silent) or 1 (on); older values above 1 show and play as 1.
+            const onOff=id==="volume4"&&d.id==="2a03_pulse"&&this.value("pulse_waveform")===1;
+            if(id==="volume4"&&d.id==="2a03_pulse"){lane.setTitle(onOff?"Volume (on/off)":spec.name);lane.setRange(spec.min,onOff?1:spec.max);}
+            if(m&&!gesture)lane.setData(onOff?{...m,values:m.values.map(v=>v>0?1:0)}:m);lane.renderMode();});
     }
 
     public render(): void {
@@ -427,6 +482,11 @@ export class DevicePanel {
         for (const update of this.deviceUpdates.get(d.key)!) update();
     }
     public dispose(): void { this.dpcm?.dispose(); window.removeEventListener("popstate",this.restoreVisibility); document.removeEventListener("keydown",this.clipboardKey,true); }
+}
+
+/** BeepBox marks the octaves, and the fifths when "Highlight Fifth Notes" is on. */
+function pitchShiftMarkers(fifths:boolean):SliderMarker[]{
+    return [...[0,.5,1].map(ratio=>({ratio,kind:"octave"} as const)),...(fifths?[7/24,19/24].map(ratio=>({ratio,kind:"fifth"} as const)):[])];
 }
 
 class SessionToggle extends UndoableChange {

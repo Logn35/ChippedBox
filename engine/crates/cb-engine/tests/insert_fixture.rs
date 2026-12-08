@@ -33,7 +33,7 @@ fn post_mix_insert_runs_per_channel_and_defaults_off() {
     let manifest = std::fs::read_to_string(dir.join("chunks.tsv")).expect("run dump-fixtures.cjs");
     // First fixture song; channel 0 becomes a 2A03 pulse channel.
     let row = manifest.lines().next().unwrap();
-    let mut song = Song::from_base64(row.split('\t').nth(2).unwrap());
+    let mut song = Song::from_base64(&link(row.split('\t').nth(2).unwrap()));
     let ch = 0;
     for i in &mut song.channels[ch].instruments {
         i.state = cb_model::DeviceState::new(4);

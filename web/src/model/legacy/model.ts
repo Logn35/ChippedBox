@@ -833,8 +833,10 @@ SOFTWARE.
 			}
 		}
 		
+		// Appends in place: copying the whole array per call made encoding quadratic in song size.
 		public concat(other: BitFieldWriter): void {
-			this._bits = this._bits.concat(other._bits);
+			const bits = this._bits, add = other._bits;
+			for (let i = 0; i < add.length; i++) bits.push(add[i]);
 		}
 		
 		public encodeBase64(base64IntToCharCode: ReadonlyArray<number>, buffer: number[]): number[] {

@@ -3,6 +3,7 @@ import {snapPinVolume} from "../../model/pin-volume";
 import {activeNoteSelection, ChangePatternNotes, moveInterval, type NoteInterval} from "../../document/note-selection";
 
 import { Config, NotePin, makeNotePin, Note, makeNote, Pattern } from '../../model';
+import { volumeIsOnOff } from '../../model/instrument';
 import { ChangeEnsurePatternExists, ChangeChannelBar, ChangePitchAdded, ChangePinTime, ChangePitchBend, ChangeNoteAdded, ChangeNoteTruncate, ChangeVolumeBend, ChangeTransposeNote } from '../../document/changes';
 import { UndoableChange, ChangeSequence } from '../../document/Change';
 import { SongDocument } from '../../document/SongDocument';
@@ -638,6 +639,15 @@ SOFTWARE.
 		
 		// The remembered note shape from before the gesture, which dragging overwrites.
 		private _pinsBeforeDrag!: {channel: number; pins: NotePin[]; shape: ReturnType<typeof pinClipboard.read>};
+		// Per-note mode: the instrument chosen before a press, restored when the click deletes the note.
+		private _instrumentBeforePress: {channel: number; viewed: number | undefined; memory: number | undefined} | null = null;
+		private _restoreInstrumentBeforePress(): void {
+			const saved = this._instrumentBeforePress;
+			if (saved == null || this._doc.song.instrumentMode !== 4) return;
+			this._doc.viewedInstrument[saved.channel] = saved.viewed as number;
+			this._doc.noteInstrumentMemory[saved.channel] = saved.memory;
+			this._doc.notifier.changed();
+		}
 		
 		private _whenKeyDuringDrag = (event: KeyboardEvent): void => {
 			if (!this._mouseDown || event.key !== "Escape") return;
@@ -684,6 +694,7 @@ SOFTWARE.
 			this._selectionBeforeDrag = this._doc.noteSelection;
 			this._selectionGesture = this._selectionEdgeAtCursor() ?? (shift && this._cursor.valid ? "shift" : this._cursorInSelection() ? "move" : null);
 			if (this._selectionGesture === "shift") this._pressShiftSelection();
+            this._instrumentBeforePress = {channel: this._doc.channel, viewed: this._doc.viewedInstrument[this._doc.channel], memory: this._doc.noteInstrumentMemory[this._doc.channel]};
             if(this._cursor.curNote && this._selectionGesture === null)this._copyPins(this._cursor.curNote);
             this._updatePreview();
             this._dragChange = new ChangeSequence();
@@ -872,6 +883,11 @@ SOFTWARE.
 								: snapPinVolume(prevPin.volume * (1.0 - volumeRatio) + nextPin.volume * volumeRatio, volumeDelta);
 							if (bendVolume < 0) bendVolume = 0;
 							if (bendVolume > 15) bendVolume = 15;
+							// Triangle notes are on or off: any drag up turns the pin on, any drag down silences it.
+							if (this._volumeOnOff(this._cursor.curNote)) {
+								const steps = Math.round(volumeDelta * (this._freehandLength || this._doc.alwaysFineNoteVolume ? 5 : 1));
+								bendVolume = steps > 0 ? 15 : steps < 0 ? 0 : (prevPin.volume * (1.0 - volumeRatio) + nextPin.volume * volumeRatio > 0 ? 15 : 0);
+							}
 							bendInterval = this._snapToPitch(prevPin.interval * (1.0 - volumeRatio) + nextPin.interval * volumeRatio + this._cursor.curNote.pitches[0], 0, Config.maxPitch) - this._cursor.curNote.pitches[0];
 							break;
 						}
@@ -988,6 +1004,7 @@ SOFTWARE.
 						} else {
 							this._doc.record(new ChangePitchAdded(this._doc, this._cursor.curNote, this._cursor.pitch, this._cursor.curNote.pitches.indexOf(this._cursor.pitch), true));
 						}
+						this._restoreInstrumentBeforePress();
 					}
 				}
 			}
@@ -1041,7 +1058,7 @@ SOFTWARE.
 						const right = prettyNumber(edge ? this._partWidth * selection[edge] + 4 : this._partWidth * selection.end + 2);
 						this._svgPreview.setAttribute("d", `M ${left} 0 L ${left} ${this._editorHeight} L ${right} ${this._editorHeight} L ${right} 0 z`);
 					} else {
-						this._drawNote(this._svgPreview, this._cursor.pitch, this._cursor.start, this._cursor.pins, this._pitchHeight / 2 + 1, true, this._octaveOffset);
+						this._drawNote(this._svgPreview, this._cursor.pitch, this._cursor.start, this._cursor.pins, this._pitchHeight / 2 + 1, true, this._octaveOffset, this._volumeOnOff(this._cursor.curNote));
 					}
 				}
 			}
@@ -1158,7 +1175,7 @@ SOFTWARE.
 						notePath.setAttribute("fill", this._doc.song.getNoteColorBright(this._doc.channel));
 						notePath.setAttribute("pointer-events", "none");
                         if(this._doc.song.instrumentMode===4 && this._doc.highlightCurrentInstrumentNotes && note.instrument!==this._doc.getCurrentInstrument())notePath.setAttribute("opacity","0.4");
-						this._drawNote(notePath, pitch, note.start, note.pins, this._pitchHeight / 2 + 1, true, this._octaveOffset);
+						this._drawNote(notePath, pitch, note.start, note.pins, this._pitchHeight / 2 + 1, true, this._octaveOffset, this._volumeOnOff(note));
 						this._svgNoteContainer.appendChild(notePath);
                         if (note.start===0 && note.continuesLastPattern) {
                             const h=Math.min(this._pitchHeight,20),x=this._partWidth*note.start+2,y=this._pitchToPixelHeight(pitch-this._octaveOffset);
@@ -1203,7 +1220,19 @@ SOFTWARE.
             this._svgBackground.style.visibility = "visible";
 		}
 		
-		private _drawNote(svgElement: SVGPathElement, pitch: number, start: number, pins: NotePin[], radius: number, showVolume: boolean, offset: number): void {
+		// Instruments a note plays on: its own in per-note mode, otherwise its pattern's (all of them when layered).
+		private _volumeOnOff(note: Note | null | undefined): boolean {
+			const song = this._doc.song, channel = song.channels[this._doc.channel], pattern = this._pattern;
+			if (!channel || song.getChannelIsDrum(this._doc.channel)) return false;
+			const indexes = song.instrumentMode === 4
+				? [note?.instrument ?? this._doc.noteInstrumentMemory[this._doc.channel] ?? this._doc.getCurrentInstrument()]
+				: pattern == null ? [this._doc.getCurrentInstrument()] : song.layeredInstruments ? pattern.instruments : [pattern.instrument];
+			return indexes.length > 0 && indexes.every(i => { const ins = channel.instruments[Math.min(i, channel.instruments.length - 1)]; return !!ins && volumeIsOnOff(ins); });
+		}
+
+		// onOff: draw any audible pin at full height, since the triangle has no volume levels.
+		private _drawNote(svgElement: SVGPathElement, pitch: number, start: number, pins: NotePin[], radius: number, showVolume: boolean, offset: number, onOff: boolean = false): void {
+			if (showVolume && onOff) pins = pins.map(p => ({...p, volume: p.volume > 0 ? 15 : 0}));
 			let nextPin: NotePin = pins[0];
 			let pathString: string = "M " + prettyNumber(this._partWidth * (start + nextPin.time) + 1) + " " + prettyNumber(this._pitchToPixelHeight(pitch - offset) + radius * (showVolume ? nextPin.volume / 15.0 : 1.0)) + " ";
 			for (let i: number = 1; i < pins.length; i++) {

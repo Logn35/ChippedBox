@@ -587,10 +587,11 @@
         "sudden",
         "smooth",
         "slide",
-        "portamento"
+        "portamento",
+        "continue"
       ],
       "min": 0,
-      "max": 4,
+      "max": 5,
       "length": null,
       "default": 1,
       "sanitize": {
@@ -620,7 +621,8 @@
           "sudden",
           "smooth",
           "slide",
-          "portamento"
+          "portamento",
+          "continue"
         ],
         "import_aliases": {},
         "read_keys": [],
@@ -633,7 +635,8 @@
             "interrupt",
             "continue",
             "slide",
-            "slide"
+            "slide",
+            "continue"
           ],
           "import_aliases": {
             "binary": 0,
@@ -2728,6 +2731,92 @@
         "envelope_target": null,
         "index": null
       }
+    },
+    {
+      "id": "pitch_shift",
+      "key": 48,
+      "name": "Pitch Shift",
+      "kind": "int",
+      "labels": [],
+      "min": 0,
+      "max": 24,
+      "length": null,
+      "default": 12,
+      "sanitize": {
+        "kind": "clamp"
+      },
+      "visible_when": null,
+      "group": null,
+      "modulatable": false,
+      "advanced": false,
+      "widget": "slider",
+      "legacy": {
+        "field": "",
+        "url_tag": "",
+        "offset": 0,
+        "write_mask": 63,
+        "since_version": 16,
+        "until_version": 15,
+        "payload_index": null,
+        "json_name": null,
+        "json_transform": null,
+        "note": "Historical migrations remain in cb-model/src/legacy/decode.rs; public JSON is owned by ParamDescriptor.json."
+      },
+      "json": {
+        "key": "pitchShiftSemitones",
+        "labels": [],
+        "import_aliases": {},
+        "read_keys": [],
+        "transform": "raw",
+        "default_on_unknown": 12,
+        "portable": null,
+        "effect": "pitch shift",
+        "envelope_target": null,
+        "index": null
+      }
+    },
+    {
+      "id": "detune",
+      "key": 49,
+      "name": "Detune",
+      "kind": "int",
+      "labels": [],
+      "min": -200,
+      "max": 200,
+      "length": null,
+      "default": 0,
+      "sanitize": {
+        "kind": "clamp"
+      },
+      "visible_when": null,
+      "group": null,
+      "modulatable": false,
+      "advanced": false,
+      "widget": "slider",
+      "legacy": {
+        "field": "",
+        "url_tag": "",
+        "offset": 0,
+        "write_mask": 63,
+        "since_version": 16,
+        "until_version": 15,
+        "payload_index": null,
+        "json_name": null,
+        "json_transform": null,
+        "note": "Historical migrations remain in cb-model/src/legacy/decode.rs; public JSON is owned by ParamDescriptor.json."
+      },
+      "json": {
+        "key": "detuneCents",
+        "labels": [],
+        "import_aliases": {},
+        "read_keys": [],
+        "transform": "raw",
+        "default_on_unknown": 0,
+        "portable": null,
+        "effect": "detune",
+        "envelope_target": null,
+        "index": null
+      }
     }
   ],
   "devices": [
@@ -2829,6 +2918,22 @@
           "max": null,
           "labels": null,
           "visible_when": null
+        },
+        {
+          "param": "pitch_shift",
+          "default": null,
+          "min": null,
+          "max": null,
+          "labels": null,
+          "visible_when": null
+        },
+        {
+          "param": "detune",
+          "default": null,
+          "min": null,
+          "max": null,
+          "labels": null,
+          "visible_when": null
         }
       ],
       "rows": [
@@ -2865,6 +2970,18 @@
         {
           "kind": "param",
           "param": "effect",
+          "label_override": null,
+          "css_class": "selectRow"
+        },
+        {
+          "kind": "param",
+          "param": "pitch_shift",
+          "label_override": null,
+          "css_class": "selectRow"
+        },
+        {
+          "kind": "param",
+          "param": "detune",
           "label_override": null,
           "css_class": "selectRow"
         }
@@ -3369,6 +3486,22 @@
           "max": null,
           "labels": null,
           "visible_when": null
+        },
+        {
+          "param": "pitch_shift",
+          "default": null,
+          "min": null,
+          "max": null,
+          "labels": null,
+          "visible_when": null
+        },
+        {
+          "param": "detune",
+          "default": null,
+          "min": null,
+          "max": null,
+          "labels": null,
+          "visible_when": null
         }
       ],
       "rows": [
@@ -3412,6 +3545,18 @@
           "group": "feedback",
           "label_override": null,
           "css_class": "operatorRow"
+        },
+        {
+          "kind": "param",
+          "param": "pitch_shift",
+          "label_override": null,
+          "css_class": "selectRow"
+        },
+        {
+          "kind": "param",
+          "param": "detune",
+          "label_override": null,
+          "css_class": "selectRow"
         }
       ],
       "defaults": {
@@ -3884,6 +4029,22 @@
               1
             ]
           }
+        },
+        {
+          "param": "pitch_shift",
+          "default": null,
+          "min": null,
+          "max": null,
+          "labels": null,
+          "visible_when": null
+        },
+        {
+          "param": "detune",
+          "default": null,
+          "min": null,
+          "max": null,
+          "labels": null,
+          "visible_when": null
         }
       ],
       "rows": [
@@ -3934,6 +4095,18 @@
           "kind": "group",
           "group": "noise_mode_seq",
           "label_override": "Mode",
+          "css_class": "selectRow"
+        },
+        {
+          "kind": "param",
+          "param": "pitch_shift",
+          "label_override": null,
+          "css_class": "selectRow"
+        },
+        {
+          "kind": "param",
+          "param": "detune",
+          "label_override": null,
           "css_class": "selectRow"
         }
       ],
@@ -4470,6 +4643,22 @@
               0
             ]
           }
+        },
+        {
+          "param": "pitch_shift",
+          "default": null,
+          "min": null,
+          "max": null,
+          "labels": null,
+          "visible_when": null
+        },
+        {
+          "param": "detune",
+          "default": null,
+          "min": null,
+          "max": null,
+          "labels": null,
+          "visible_when": null
         }
       ],
       "rows": [
@@ -4590,6 +4779,18 @@
         {
           "kind": "param",
           "param": "sweep_channel",
+          "label_override": null,
+          "css_class": "selectRow"
+        },
+        {
+          "kind": "param",
+          "param": "pitch_shift",
+          "label_override": null,
+          "css_class": "selectRow"
+        },
+        {
+          "kind": "param",
+          "param": "detune",
           "label_override": null,
           "css_class": "selectRow"
         }
@@ -5055,6 +5256,22 @@
           "max": null,
           "labels": null,
           "visible_when": null
+        },
+        {
+          "param": "pitch_shift",
+          "default": null,
+          "min": null,
+          "max": null,
+          "labels": null,
+          "visible_when": null
+        },
+        {
+          "param": "detune",
+          "default": null,
+          "min": null,
+          "max": null,
+          "labels": null,
+          "visible_when": null
         }
       ],
       "rows": [
@@ -5152,6 +5369,18 @@
           "kind": "group",
           "group": "arp_relative_seq",
           "label_override": "Arpeggio (relative)",
+          "css_class": "selectRow"
+        },
+        {
+          "kind": "param",
+          "param": "pitch_shift",
+          "label_override": null,
+          "css_class": "selectRow"
+        },
+        {
+          "kind": "param",
+          "param": "detune",
+          "label_override": null,
           "css_class": "selectRow"
         }
       ],
@@ -5471,6 +5700,54 @@
     }
   ],
   "effects": [
+    {
+      "id": "pitch_shift",
+      "name": "Pitch Shift",
+      "placement": "voice",
+      "order": 1,
+      "params": [
+        "pitch_shift"
+      ],
+      "shared_params": [],
+      "devices": [
+        "chip",
+        "fm",
+        "noise",
+        "2a03_pulse",
+        "vrc6"
+      ],
+      "enabled_when": {
+        "param": "pulse_waveform",
+        "values": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "id": "detune",
+      "name": "Detune",
+      "placement": "voice",
+      "order": 2,
+      "params": [
+        "detune"
+      ],
+      "shared_params": [],
+      "devices": [
+        "chip",
+        "fm",
+        "noise",
+        "2a03_pulse",
+        "vrc6"
+      ],
+      "enabled_when": {
+        "param": "pulse_waveform",
+        "values": [
+          0,
+          1
+        ]
+      }
+    },
     {
       "id": "tremolo",
       "name": "Tremolo",

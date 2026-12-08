@@ -53,7 +53,7 @@ function writeDpcm(bits: BitFieldWriter, keys: DpcmKit): void {
 }
 /** Song-param chunk: count, then (key, value) varints. A BPM equal to its header
  *  index's legacy value is implied by the header and not written. */
-export interface SongParams { octave?: number; scale?: number; channelNames?: string[]; wideMixer?: boolean; name?: string; author?: string; fineVolume?: boolean; continuations?: boolean[][]; rhythm?: number; voicePartsPerBeat?: number; bpm: number;
+export interface SongParams { octave?: number; scale?: number; channelNames?: string[]; channelNumbers?: number[]; wideMixer?: boolean; name?: string; author?: string; fineVolume?: boolean; continuations?: boolean[][]; rhythm?: number; voicePartsPerBeat?: number; bpm: number;
  samples?: SampleEntry[]; instrumentMeta?: number[][][]; instrumentMode?: number; counts?: number[]; noteInstruments?: number[][][] }
 function writeSongParams(bits: BitFieldWriter, params: SongParams): void {
     // Only params that differ from what the header / default implies, in key order.
@@ -61,7 +61,9 @@ function writeSongParams(bits: BitFieldWriter, params: SongParams): void {
     const author = songText(params.author) === "Author" ? "" : songText(params.author);
     const bpm = params.bpm !== legacyTempoCenti(nearestLegacyTempo(params.bpm));
     const samples = params.samples?.length ? validateSamples(params.samples) : [];
-    put(bits, Number(!!params.octave) + Number(params.scale !== undefined) + Number(bpm) + Number(samples.length > 0) + Number(!!params.counts) + Number(params.rhythm !== undefined) + Number(!!params.continuations) + Number(!!params.fineVolume) + Number(!!name) + Number(!!author) + Number(!!params.wideMixer) + Number(!!params.channelNames?.some(Boolean)));
+    put(bits, Number(!!params.octave) + Number(params.scale !== undefined) + Number(bpm) + Number(samples.length > 0) + Number(!!params.counts) + Number(params.rhythm !== undefined) + Number(!!params.continuations) + Number(!!params.fineVolume) + Number(!!name) + Number(!!author) + Number(!!params.wideMixer) + Number(!!params.channelNames?.some(Boolean)) + Number(!!params.channelNumbers?.some(Boolean)));
+    // Key 13: the numbers renamed channels keep (channel-names.ts); 0 = numbered automatically.
+    if(params.channelNumbers?.some(Boolean)) {put(bits,13);for(const n of params.channelNumbers)put(bits,n);}
     if(params.octave) {put(bits,12);put(bits,params.octave+2);}
     if(params.scale !== undefined) {put(bits,11);put(bits,params.scale);}
     if(params.channelNames?.some(Boolean)) {put(bits,10);for(const name of params.channelNames){const bytes=new TextEncoder().encode(Array.from(name).slice(0,15).join(""));put(bits,bytes.length);for(const byte of bytes)bits.write(8,byte);}}
@@ -141,10 +143,11 @@ export function decodeInstruments(source: string, instruments: Instrument[], par
         return sanitizeModulators(device, mods);
     };
     const paramCount = get(), seen = new Set<number>();
-    if (paramCount > 12) throw new Error("Unsupported song params");
+    if (paramCount > 13) throw new Error("Unsupported song params");
     for (let j = 0; j < paramCount; j++) {
         const key = get();
-        if ((key !== BPM_KEY && key !== NES_FILTER_KEY && key !== SAMPLE_BANK_KEY && key !== 3 && key !== 4 && key !== 5 && key !== 6 && key !== 7 && key !== 8 && key !== 9 && key !== 10 && key !== 11 && key !== 12) || seen.has(key)) throw new Error("Unknown or duplicate song param"); seen.add(key);
+        if ((key !== BPM_KEY && key !== NES_FILTER_KEY && key !== SAMPLE_BANK_KEY && key !== 3 && key !== 4 && key !== 5 && key !== 6 && key !== 7 && key !== 8 && key !== 9 && key !== 10 && key !== 11 && key !== 12 && key !== 13) || seen.has(key)) throw new Error("Unknown or duplicate song param"); seen.add(key);
+        if(key===13) {params.channelNumbers=Array.from({length:(params as SongParams & {channelCount:number}).channelCount},()=>{const n=get();if(n>99)throw Error("Invalid channel number");return n;});continue;}
         if(key===12) {const octave=get();if(octave>4)throw Error("Invalid octave");params.octave=octave-2;continue;}
         if(key===11) {const scale=get();if(scale>=20)throw Error("Invalid scale");params.scale=scale;continue;}
         if(key===7 || key===8) {const len=get();if(len>256)throw Error("Song text too long");const text=new TextDecoder("utf-8",{fatal:true}).decode(Uint8Array.from({length:len},()=>read(8)));if(Array.from(text).length>64)throw Error("Song text too long");params[key===7?"name":"author"]=text;continue;}
@@ -209,7 +212,7 @@ export interface ContainerSong {
  pitchChannelCount: number; drumChannelCount: number; scale: number; key: number;
  loopStart: number; loopLength: number; /** centi-BPM */ bpm: number; reverb: number; beatsPerBar: number;
  barCount: number; patternsPerChannel: number; instrumentsPerChannel: number; partsPerBeat: number;
- channels: {name?: string; octave: number; instruments: Instrument[]; bars: number[]; patterns: (Pattern & {instruments?: number[]})[]}[];
+ channels: {name?: string; number?: number; octave: number; instruments: Instrument[]; bars: number[]; patterns: (Pattern & {instruments?: number[]})[]}[];
  getChannelCount(): number; getChannelIsDrum(channel: number): boolean;
 }
 /** Structural v15 parsing has no instrument payload; instrument storage stays generic. */
@@ -230,7 +233,7 @@ export function readContainer(input: string): ContainerSong {
     structure.channels.forEach((c,ci)=>c.patterns.forEach((p,pi)=>{if(params.continuations?.[ci]?.[pi] && p.notes[0]?.start!==0)throw Error("Invalid continuation note");}));
     let index = 0;
     const {tempo: _tempo, ...rest} = structure;
-    const decodedChannels = structure.channels.map((c,ci)=> ({...c, name:params.channelNames?.[ci] ?? "", instruments:c.instruments.map(()=>instruments[index++]).slice(0,params.counts?.[ci] ?? c.instruments.length), patterns:c.patterns.map((p,pi)=>Object.assign(p,{instruments:params.instrumentMeta?.[ci]?.[pi] ?? [p.instrument],notes:p.notes.map((n,ni)=>({...n,...(n.start===0 && params.continuations?.[ci]?.[pi]?{continuesLastPattern:true}:{}),...(params.instrumentMode===4?{instrument:params.noteInstruments![ci][pi][ni]}:{})}))}))}));
+    const decodedChannels = structure.channels.map((c,ci)=> ({...c, name:params.channelNames?.[ci] ?? "", number:params.channelNames?.[ci] ? params.channelNumbers?.[ci] ?? 0 : 0, instruments:c.instruments.map(()=>instruments[index++]).slice(0,params.counts?.[ci] ?? c.instruments.length), patterns:c.patterns.map((p,pi)=>Object.assign(p,{instruments:params.instrumentMeta?.[ci]?.[pi] ?? [p.instrument],notes:p.notes.map((n,ni)=>({...n,...(n.start===0 && params.continuations?.[ci]?.[pi]?{continuesLastPattern:true}:{}),...(params.instrumentMode===4?{instrument:params.noteInstruments![ci][pi][ni]}:{})}))}))}));
     return fixedParts({...rest, octave:params.octave ?? 0, scale:params.scale ?? migrateScale(structure.scale), name:params.name ?? "", author:params.author ?? "", rhythm:params.rhythm ?? structure.partsPerBeat, voicePartsPerBeat:params.voicePartsPerBeat ?? structure.partsPerBeat, bpm: params.bpm, samples: params.samples ?? [], instrumentMode: (params.instrumentMode ?? 1) as 0|1|2|3|4, channels: decodedChannels,
         getChannelCount() { return this.pitchChannelCount + this.drumChannelCount; },
         getChannelIsDrum(channel: number) { return channel >= this.pitchChannelCount; }});
@@ -280,8 +283,10 @@ export function readContainer(input: string): ContainerSong {
 			}
 		}
 		
+		// Appends in place: copying the whole array per call made encoding quadratic in song size.
 		public concat(other: BitFieldWriter): void {
-			this._bits = this._bits.concat(other._bits);
+			const bits = this._bits, add = other._bits;
+			for (let i = 0; i < add.length; i++) bits.push(add[i]);
 		}
 		
 		public encodeBase64(base64IntToCharCode: ReadonlyArray<number>, buffer: number[]): number[] {
@@ -325,7 +330,7 @@ export function readContainer(input: string): ContainerSong {
 				buffer.push(base64IntToCharCode[this.channels[channel].octave]);
 			}
 			
-            buffer.push(...encodeInstruments(this.channels.flatMap(c => Array.from({length:count},(_,i)=>c.instruments[i] ?? new Instrument())), {...(migrateScale(legacyScale(this.scale))!==this.scale?{scale:this.scale}:{}),octave:this.octave,channelNames:this.channels.map(c=>c.name ?? ""), name:this.name, author:this.author, fineVolume, bpm: this.bpm, samples: this.samples, ...(this.channels.some(c=>c.patterns.some(p=>p.notes.some(n=>n.start===0&&n.continuesLastPattern)))?{continuations:this.channels.map(c=>c.patterns.map(p=>p.notes.some(n=>n.start===0&&n.continuesLastPattern)))}:{}), ...((this.rhythm ?? this.partsPerBeat)!==this.partsPerBeat || (this.voicePartsPerBeat ?? this.partsPerBeat)!==this.partsPerBeat ? {rhythm:this.rhythm ?? this.partsPerBeat,voicePartsPerBeat:this.voicePartsPerBeat ?? this.partsPerBeat}:{}), ...(meta ? {noteInstruments:this.channels.map(c=>c.patterns.map(p=>p.notes.map(n=>(n as {instrument?:number}).instrument ?? p.instrument))), instrumentMode:this.instrumentMode, counts:this.channels.map(c=>c.instruments.length), instrumentMeta:this.channels.map(c=>c.patterns.map(p=>p.instruments ?? [p.instrument]))} : {})}).split("").map(c => c.charCodeAt(0)));
+            buffer.push(...encodeInstruments(this.channels.flatMap(c => Array.from({length:count},(_,i)=>c.instruments[i] ?? new Instrument())), {...(migrateScale(legacyScale(this.scale))!==this.scale?{scale:this.scale}:{}),octave:this.octave,channelNames:this.channels.map(c=>c.name ?? ""), channelNumbers:this.channels.map(c=>c.name ? c.number ?? 0 : 0), name:this.name, author:this.author, fineVolume, bpm: this.bpm, samples: this.samples, ...(this.channels.some(c=>c.patterns.some(p=>p.notes.some(n=>n.start===0&&n.continuesLastPattern)))?{continuations:this.channels.map(c=>c.patterns.map(p=>p.notes.some(n=>n.start===0&&n.continuesLastPattern)))}:{}), ...((this.rhythm ?? this.partsPerBeat)!==this.partsPerBeat || (this.voicePartsPerBeat ?? this.partsPerBeat)!==this.partsPerBeat ? {rhythm:this.rhythm ?? this.partsPerBeat,voicePartsPerBeat:this.voicePartsPerBeat ?? this.partsPerBeat}:{}), ...(meta ? {noteInstruments:this.channels.map(c=>c.patterns.map(p=>p.notes.map(n=>(n as {instrument?:number}).instrument ?? p.instrument))), instrumentMode:this.instrumentMode, counts:this.channels.map(c=>c.instruments.length), instrumentMeta:this.channels.map(c=>c.patterns.map(p=>p.instruments ?? [p.instrument]))} : {})}).split("").map(c => c.charCodeAt(0)));
 
 			buffer.push(98);
 			bits = new BitFieldWriter();

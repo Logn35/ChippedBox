@@ -433,7 +433,9 @@ impl Song {
         let count=self.channels.iter().map(|c|c.instruments.len()).max().unwrap_or(1);
         let meta=self.instrument_mode!=1 || self.channels.iter().any(|c|c.instruments.len()!=count || c.patterns.iter().any(|p|p.instrument_list().len()>1));
         let continuation=self.channels.iter().any(|c|c.patterns.iter().any(|p|p.notes.iter().any(|n|n.start==0 && n.continues_last_pattern)));
-        put(b, (self.octave!=0) as u32 + (scales::migrate(scales::legacy(self.scale))!=self.scale) as u32 + self.channels.iter().any(|c| !c.name.is_empty()) as u32 + self.wide_mixer() as u32 + (!crate::is_default_name(&self.name)) as u32 + (!crate::is_default_author(&self.author)) as u32 + self.fine_volume() as u32 + continuation as u32 + bpm as u32 + (!self.samples.is_empty()) as u32 + meta as u32 + ((self.grid()!=self.parts_per_beat || self.voice_parts()!=self.parts_per_beat) as u32));
+        let numbers=self.channels.iter().any(|c|!c.name.is_empty() && c.number>0);
+        put(b, numbers as u32 + (self.octave!=0) as u32 + (scales::migrate(scales::legacy(self.scale))!=self.scale) as u32 + self.channels.iter().any(|c| !c.name.is_empty()) as u32 + self.wide_mixer() as u32 + (!crate::is_default_name(&self.name)) as u32 + (!crate::is_default_author(&self.author)) as u32 + self.fine_volume() as u32 + continuation as u32 + bpm as u32 + (!self.samples.is_empty()) as u32 + meta as u32 + ((self.grid()!=self.parts_per_beat || self.voice_parts()!=self.parts_per_beat) as u32));
+        if numbers {put(b,13);for c in &self.channels {put(b,if c.name.is_empty(){0}else{c.number});}}
         if self.octave!=0 {put(b,12);put(b,(self.octave.clamp(-2,2)+2) as u32);}
         if scales::migrate(scales::legacy(self.scale))!=self.scale {put(b,11);put(b,self.scale as u32);}
         if self.channels.iter().any(|c| !c.name.is_empty()) {put(b,10);for c in &self.channels {let text:String=c.name.chars().take(15).collect();put(b,text.len() as u32);for byte in text.bytes(){b.write(8,byte as i32);}}}
@@ -472,7 +474,7 @@ impl Song {
         use cb_devices::song::*;
         let count = get(b)?;
         let params = descriptors();
-        if count > 12 {
+        if count > 13 {
             return None;
         }
         let mut seen = 0u64;
@@ -482,6 +484,7 @@ impl Song {
                 return None;
             }
             seen |= 1 << key;
+            if key==13 {for c in &mut self.channels {let n=get(b)?;if n>99{return None;}c.number=n;}continue;}
             if key==12 {let octave=get(b)?;if octave>4{return None;}self.octave=octave as i32-2;continue;}
             if key==11 {let scale=get(b)?;if scale>=20{return None;}self.scale=scale as i32;continue;}
             if key==7 || key==8 {let len=get(b)?;if len>256{return None;}let bytes:Vec<u8>=(0..len).map(|_|b.read(8) as u8).collect();let text=String::from_utf8(bytes).ok()?;if text.chars().count()>64{return None;}if key==7{self.name=text;}else{self.author=text;}continue;}

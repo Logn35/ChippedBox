@@ -33,6 +33,17 @@ function compactSteps(values: number[]): {values:number[];loop?:number} | null {
     }
     return null;
 }
+/** A per-frame timer offset as accumulating steps on the period lanes (9: 1 unit, 10: 16 units). */
+export function periodLanes(offsets:number[],us:number):Modulator[] {
+    const fine:number[]=[],coarse:number[]=[];
+    let sent=0;
+    for(const offset of offsets) {
+        const delta=offset-sent,hi=delta>=-128&&delta<=127?0:Math.max(-128,Math.min(127,Math.trunc(delta/16))),lo=Math.max(-128,Math.min(127,delta-16*hi));
+        coarse.push(hi||0);fine.push(lo||0);sent+=16*hi+lo;
+    }
+    return ([[9,fine],[10,coarse]] as const).flatMap(([target,steps])=>steps.every(v=>v===0)?[]
+        :[{target,clock:{us},...(compactSteps(steps)||{values:steps.slice(0,64)})}]);
+}
 export function writtenSequences(m:FtmModule,n:Held,c:number,mods:Modulator[],transpose:number,warn:(s:string)=>void) {
     if(!n.writes?.length && n.releaseTick===undefined) return mods;
     const us=frameUsForRate(m.params.engineRate);

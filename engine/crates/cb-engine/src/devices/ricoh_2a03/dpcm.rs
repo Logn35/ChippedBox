@@ -233,10 +233,15 @@ impl Device for Dpcm2A03 {
     ) {
         let key = r.kit.get(t.dmc_key).and_then(|k| k.as_ref());
         if t.dmc_trigger {
-            t.dmc.cut();
-            if let Some(k) = key {
-                if let Some(bytes) = r.samples.dpcm(k) {
-                    t.dmc.trigger(bytes, k.pitch, k.looped, k.start);
+            if let Some(level) = key.and_then(|k| k.dac_load()) {
+                // A register write: any playing sample carries on.
+                t.dmc.level = level.min(127);
+            } else {
+                t.dmc.cut();
+                if let Some(k) = key {
+                    if let Some(bytes) = r.samples.dpcm(k) {
+                        t.dmc.trigger(bytes, k.pitch, k.looped, k.start);
+                    }
                 }
             }
             t.dmc_trigger = false;
@@ -280,7 +285,7 @@ impl Device for Dpcm2A03 {
 mod engine_tests {
     use crate::Synth;
     use cb_model::{DeviceState, DpcmKey, Note, ParamValue, SampleReference, Song};
-    fn synth() -> Synth {
+    fn song() -> Song {
         let mut song = Song::default();
         let i = &mut song.channels[0].instruments[0];
         i.state = DeviceState::new(4);
@@ -300,9 +305,26 @@ mod engine_tests {
         i.state.set("dpcm_kit", ParamValue::DpcmKit(keys)).unwrap();
         song.channels[0].bars[0] = 1;
         song.channels[0].patterns[0].notes = vec![Note::new(36, 0, 1, 15, false)];
+        song
+    }
+    fn synth() -> Synth {
+        let song = song();
         let mut s = Synth::new(&song);
-        assert!(s.samples.install_dpcm(key, &[0x33; 17]));
+        let Some(ParamValue::DpcmKit(keys)) = song.channels[0].instruments[0].state.get("dpcm_kit") else { unreachable!() };
+        assert!(s.samples.install_dpcm(keys[36].clone().unwrap(), &[0x33; 17]));
         s
+    }
+    #[test]
+    fn a_dac_load_key_sets_the_level_without_a_sample() {
+        let mut s = synth();
+        let mut keys = vec![None; 37];
+        keys[36] = Some(DpcmKey { sound: SampleReference::Sound { entry: u32::MAX, sound: 0 }, pitch: 15, quality: 15, gain: 0, looped: false, start: Some(40), trim_start: 0, trim_end: None });
+        let mut song = song();
+        song.channels[0].instruments[0].state.set("dpcm_kit", ParamValue::DpcmKit(keys)).unwrap();
+        s = Synth::new(&song);
+        let (mut l, mut r) = (vec![0.0; 2048], vec![0.0; 2048]);
+        s.synthesize(&mut l, &mut r);
+        assert_eq!(s.tones[0].dmc.level, 40);
     }
     #[test]
     fn upload_trigger_hold_and_fresh_seek_are_deterministic() {

@@ -72,7 +72,7 @@ SOFTWARE.
             this._cancelButton,
             div({className:"cb-export__title"},[text("Channel Settings")]),
             this._row("Pitch channels:",this._pitchChannelStepper),
-            this._row("Drum channels:",this._drumChannelStepper),
+            this._row("Noise channels:",this._drumChannelStepper),
             this._row("Available patterns per channel:",this._patternsStepper),
             this._row("Beats per bar:",this._beatsStepper,"(Multiples of 3 or 4 are recommended)"),
             this._row("Bars per song:",this._barsStepper,"(Multiples of 2 or 4 are recommended)"),

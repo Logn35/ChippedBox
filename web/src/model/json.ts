@@ -82,7 +82,10 @@ export function exportInstrument(i: Instrument, reverb: number): Obj {
             if(meta.duties)out.pulseWidth=meta.duties[duty];
             continue;
         }
-        const exact=binding(p,device.key,false)!; put(out,exact.key,encode(value,exact,device.key));
+        const exact=binding(p,device.key,false)!;
+        // An effect's own key is written only while it is on (BeepBox's convention).
+        if(exact.effect) {if(value===(use.default??p.default))continue;out.effects.push(exact.effect);}
+        put(out,exact.key,encode(value,exact,device.key));
         const b=binding(p,device.key,true); if(!b)continue;
         const encoded=encode(value,b,device.key);
         if(b.envelope_target)out.envelopes.push({target:b.envelope_target,envelope:encoded,...(b.index===null?{}:{index:b.index})});
@@ -115,7 +118,7 @@ export function exportJson(source: ContainerSong, intro=true, loops=1, outro=tru
     if(out.scale==="dbl harmonic :)")out.scale="double harmonic :)";
     if(out.scale==="dbl harmonic :(")out.scale="double harmonic :(";
     out.channels.forEach((c:Obj,ci:number)=> {
-        if(song.channels[ci].name)c.name=song.channels[ci].name;
+        if(song.channels[ci].name){c.name=song.channels[ci].name;if((song.channels[ci].number ?? 0)>0)c.number=song.channels[ci].number;}
         c.octaveScrollBar=song.channels[ci].octave-1;
         if(intro&&loops===1&&outro)c.sequence=song.channels[ci].bars.slice(0,song.barCount);
         c.instruments=song.channels[ci].instruments.map(i=>exportInstrument(i,song.reverb));
@@ -149,6 +152,8 @@ export function importInstrument(v: Obj, drum: boolean, rawVolume: boolean, wide
             i.setParam(p.id,mods); continue;
         }
         const exact=binding(p,device,false)!;
+        // Like BeepBox, an effect that is not listed is off whatever its key holds.
+        if(exact.effect&&Array.isArray(v.effects)&&!v.effects.includes(exact.effect))continue;
         let b=exact, value=get(v,b.key);
         if(value===undefined) {
             b=binding(p,device,true)??exact;
@@ -169,9 +174,9 @@ export function importInstrument(v: Obj, drum: boolean, rawVolume: boolean, wide
     const meta=deviceRegistry.devices.find(d=>d.key===device)!.json as Obj;
     if(!ext.type&&meta.importLoss)losses.push(`${path}: ${meta.importLoss}`);
     if(!ext.type) {
-        for(const effect of arr(v.effects))if(!["panning","vibrato","transition type","reverb"].includes(effect))losses.push(`${path}: unsupported effect ${effect}`);
+        for(const effect of arr(v.effects))if(!["panning","vibrato","transition type","reverb","pitch shift","detune"].includes(effect))losses.push(`${path}: unsupported effect ${effect}`);
         for(const k of ["eqFilter","noteFilter","spectrum","harmonics","customChipWave","customFeedback"])if(arr(v[k]).length)losses.push(`${path}: ${k} could not be imported`);
-        for(const k of ["detuneCents","pitchShiftSemitones","panDelay","vibratoDepth","vibratoDelay","vibratoSpeed","fadeInSeconds","filterCutoffHz","filterResonance"])if(number(v[k])!==0)losses.push(`${path}: ${k} could not be imported`);
+        for(const k of ["panDelay","vibratoDepth","vibratoDelay","vibratoSpeed","fadeInSeconds","filterCutoffHz","filterResonance"])if(number(v[k])!==0)losses.push(`${path}: ${k} could not be imported`);
         if(v.fadeOutTicks!==undefined&&v.fadeOutTicks!==-1)losses.push(`${path}: fadeOutTicks could not be imported`);
         if(typeof v.chord==="string"&&v.chord!=="arpeggio")losses.push(`${path}: chord ${v.chord} approximated by legacy arpeggio`);
         for(const e of arr(v.envelopes))if(!["operatorAmplitude","feedbackAmplitude"].includes(e.target))losses.push(`${path}: envelope target ${e.target} could not be imported`);
@@ -179,9 +184,17 @@ export function importInstrument(v: Obj, drum: boolean, rawVolume: boolean, wide
     return i;
 }
 export interface JsonImport {song: ContainerSong; losses: string[]}
+// Tick rates outside Config.partCounts (ModBox writes 16) are converted to ChippedBox's
+// 24 parts per beat; positions between parts round to the nearest one (inaudible, not reported).
+function rescaleTicks(v: Obj): Obj {
+    const source=number(v.ticksPerBeat,4);
+    if(!(source>0)||Config.partCounts.includes(source))return v;
+    const channels=arr(v.channels).map((c:Obj)=>({...c,patterns:arr(c.patterns).map((p:Obj)=>({...p,notes:arr(p.notes).map((n:Obj)=>({...n,points:arr(n.points).map((pt:Obj)=>({...pt,tick:Math.round(number(pt.tick)*24/source)}))}))}))}));
+    return {...v,ticksPerBeat:24,channels};
+}
 export function importJson(input: unknown): JsonImport {
-    const v=obj(input), losses:string[]=[];
-    if(isLegacyJson(v)&&!(v.name!==undefined&&arr(v.channels).some(c=>arr(c.instruments).some(i=>number(i.volume,1)<0))))return {song:Object.assign(importLegacyJson(input),{octave:clamp(Math.round(number(v.keyOctave)), -2, 2),name:songText(v.name)||"Untitled",author:songText(v.author)||"Author"}),losses};
+    const losses:string[]=[], v=rescaleTicks(obj(input));
+    if(isLegacyJson(v)&&!(v.name!==undefined&&arr(v.channels).some(c=>arr(c.instruments).some(i=>number(i.volume,1)<0))))return {song:Object.assign(importLegacyJson(v),{octave:clamp(Math.round(number(v.keyOctave)), -2, 2),name:songText(v.name)||"Untitled",author:songText(v.author)||"Author"}),losses};
     const normalized:Obj={...v}, fmt=String(v.format??"beepbox").toLowerCase();
     const synthHint=fmt==="beepbox"&&v.name!==undefined&&arr(v.channels).some(c=>arr(c.instruments).some(i=>number(i.volume,1)<0));
     const rawVolume=rawVolumeFormats.has(fmt)||v.masterGain!==undefined||synthHint;
@@ -208,7 +221,7 @@ export function importJson(input: unknown): JsonImport {
     }
     const song=Object.assign(importLegacyJson(normalized),{octave:clamp(Math.round(number(v.keyOctave)), -2, 2),name:songText(v.name)||"Untitled",author:songText(v.author)||"Author"});
     song.scale=jsonScale(v.scale) ?? song.scale;
-    song.channels.forEach((c,ci)=>c.name=Array.from(String(ordered[ci]?.name ?? "")).slice(0,15).join(""));
+    song.channels.forEach((c,ci)=>{c.name=Array.from(String(ordered[ci]?.name ?? "")).slice(0,15).join("");const n=Math.round(number(ordered[ci]?.number));c.number=c.name&&n>0&&n<=99?n:0;});
     song.rhythm=[3,4,6,8,12,24].includes(v.rhythm)?v.rhythm:targetTicks;
     song.voicePartsPerBeat=[3,4,6,8,12,24].includes(v.voicePartsPerBeat)?v.voicePartsPerBeat:targetTicks;
     if(v.samples!==undefined) {try {song.samples=validateSamples(v.samples);}catch{losses.push("invalid sample bank skipped");}}

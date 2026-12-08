@@ -13,3 +13,5 @@ export function validateDpcmKit(value: unknown): DpcmKit {
         return n;
     });
 }
+/** A kit key with this sample entry plays nothing: it loads the DAC counter with its start level. */
+export const DAC_LOAD_ENTRY = 0xffffffff;

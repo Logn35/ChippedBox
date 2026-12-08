@@ -10,6 +10,7 @@ import type {Note} from "../model";
 import {deviceRegistry} from "../model/devices";
 import type {Modulator} from "../model/devices";
 import {defaultModClock} from "./modulators";
+import {channelDisplayName} from "../model/channel-names";
 
 const ARPEGGIO_TARGET = 7, RANGE = 48, STEPS = 64;
 export type ChordSelection = {barStart: number; barEnd: number; channelStart: number; channelEnd: number};
@@ -70,7 +71,7 @@ export function planChordArpeggio(doc: SongDocument, replace: boolean, selection
     if (plan.items.length && (song.layeredInstruments)) return {...plan, error: "Chords convert to per-note instruments; switch to single, per-pattern or per-note instrument mode first."};
     for (const [ci, keys] of perChannel) {
         const room = 10 - song.channels[ci].instruments.length;
-        if (keys.size > room) return {...plan, error: `Channel ${ci + 1} would need ${keys.size} new instruments but has room for ${Math.max(0, room)} (limit 10).`};
+        if (keys.size > room) return {...plan, error: `${channelDisplayName(song, ci)} would need ${keys.size} new instruments but has room for ${Math.max(0, room)} (limit 10).`};
     }
     plan.instruments = [...perChannel.values()].reduce((n, k) => n + k.size, 0);
     return plan;

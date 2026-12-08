@@ -20,6 +20,8 @@ export interface SliderNumberRowOptions {
 	};
 	onInput?: (value: number) => void;
 	onCommit?: (value: number) => void;
+	/** Makes the label a help link (BeepBox "tip" labels): clicking or Enter/Space calls it. */
+	onLabelClick?: () => void;
 }
 
 export class SliderNumberRow {
@@ -29,6 +31,16 @@ export class SliderNumberRow {
 
 	constructor(options: SliderNumberRowOptions) {
 		const labelEl = html.span({ className: "cb-slider-number-row__label" }, [html.text(options.label)]);
+		const onLabelClick = options.onLabelClick;
+		if (onLabelClick) {
+			labelEl.classList.add("tip");
+			labelEl.setAttribute("role", "button");
+			labelEl.tabIndex = 0;
+			labelEl.addEventListener("click", () => onLabelClick());
+			labelEl.addEventListener("keydown", event => {
+				if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onLabelClick(); }
+			});
+		}
 
 		const cleanLabel = options.label.replace(/:$/, "");
 		this.numberBox = new NumberBox({size:"compact",accent:options.accent,

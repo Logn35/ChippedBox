@@ -104,6 +104,8 @@ pub fn compute<D: Device + ?Sized>(
                 }
             }
         }
+        // The note this one starts against, whatever its instrument.
+        let adjacent=matches!((note,prev),(Some(a),Some(b)) if b.end==a.start).then(||prev.unwrap());
         let changed_instrument=matches!((note,prev),(Some(a),Some(b)) if a.instrument.is_some() && a.instrument!=b.instrument);
         if let (Some(a), Some(b)) = (note, prev) {
             if b.end != a.start || a.instrument != b.instrument {
@@ -117,8 +119,6 @@ pub fn compute<D: Device + ?Sized>(
         if note.pins.len() < 2 || note.pitches.is_empty() {
             return;
         }
-        if note.start!=0 || !note.continues_last_pattern || !was_active {t.continuation_parts=0;}
-        let force_continue=t.continuation_parts>0;
         let mut end = 1;
         while end < note.pins.len() - 1 {
             if note.pins[end].time + note.start > time {
@@ -129,6 +129,20 @@ pub fn compute<D: Device + ?Sized>(
         let a = &note.pins[end - 1];
         let b = &note.pins[end];
         let tick = (time * 4 + arp) as f64;
+        let start = 1.0 - countdown as f64 / spa as f64;
+        let at_start = tick + start - (note.start * 4) as f64 == 0.0;
+        // `continuation_parts` is the time the sound had already played when this note began.
+        if ins.transition == crate::modulators::transition::CONTINUE {
+            // Carried on from the note before; at a bar line the transport has set it.
+            if !was_active {
+                t.continuation_parts = 0;
+            } else if at_start && note.start != 0 {
+                t.continuation_parts = adjacent.map_or(0, |p| t.continuation_parts + p.end - p.start);
+            }
+        } else if note.start!=0 || !note.continues_last_pattern || !was_active {
+            t.continuation_parts=0;
+        }
+        let force_continue=t.continuation_parts>0;
         let ps = ((note.start + a.time) * 4) as f64;
         let pe = ((note.start + b.time) * 4) as f64;
         let rs = (tick - ps) / (pe - ps);
@@ -143,9 +157,7 @@ pub fn compute<D: Device + ?Sized>(
         let pte = a.time as f64 + (b.time - a.time) as f64 * re;
         let mut dts = pts + t.continuation_parts as f64;
         let dte = pte + t.continuation_parts as f64;
-        let start = 1.0 - countdown as f64 / spa as f64;
         let stop = 1.0 - (countdown - n) as f64 / spa as f64;
-        let at_start = tick + start - (note.start * 4) as f64 == 0.0;
         let reset = at_start;
         let mut reset = reset;
         let mut tvs = 1.0;
@@ -184,6 +196,8 @@ pub fn compute<D: Device + ?Sized>(
         )
     };
     t.active = true;
+    // Pitch shift and detune move the note itself, so every frequency and hardware period sees them.
+    let (interval_start, interval_end) = t.pitch_offset.apply(frame.scale, interval_start, interval_end);
     let ctx = NoteCtx {
         s,
         ins,

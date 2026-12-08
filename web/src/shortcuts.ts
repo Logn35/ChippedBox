@@ -8,7 +8,7 @@ export const shortcuts = [
  {codes:[13], action:'insert'}, {codes:[8], action:'delete'},
  {codes:[70], action:'seekStart'}, {codes:[72], action:'seekBar'}, {codes:[76], action:'songLength'},
  {codes:[32], action:'play'}, {codes:[90], action:'undo', modified:true},
- {codes:[89], action:'redo', modified:true}, {codes:[67], action:'copy', modified:true},
+ {codes:[89], action:'redo', modified:true}, {codes:[67], action:'copy', modified:true}, {codes:[88], action:'cut', modified:true},
  {codes:[86], action:'paste', modified:true}, {codes:[219], action:'previous'},
  {codes:[221], action:'next'}, {codes:[189,173,109], action:'down'},
  {codes:[187,61,107], action:'up'},

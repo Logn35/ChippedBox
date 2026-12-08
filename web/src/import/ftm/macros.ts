@@ -47,7 +47,8 @@ export function macros(module: FtmModule, instrument: Instrument, channel: numbe
     if (!seq.values.length || seq.values.length > 64) throw Error('FT sequence exceeds v16 capacity');
     // The saw has no duty: an odd duty step is its volume high bit (key 13).
     const key = channel === 7 && target === 1 ? SAW_HIGH_TARGET : target;
-    const values = seq.values.map(v => key === 7 ? v - base + transpose : key === 8 || key === SAW_HIGH_TARGET ? v & 1 : key === 1 ? v & (channel >= 5 ? 7 : 3) : v);
+    // The triangle's volume only gates it (any level above 0 is full), so its steps are stored as 0 or 1.
+    const values = seq.values.map(v => key === 7 ? v - base + transpose : key === 8 || key === SAW_HIGH_TARGET ? v & 1 : key === 1 ? v & (channel >= 5 ? 7 : 3) : key === 2 && channel === 2 ? (v > 0 ? 1 : 0) : v);
     const descriptor = targets.find(t => t.key === key)!;
     if (values.some(v => !Number.isInteger(v) || v < descriptor.min || v > descriptor.max)) {
       throw Error(`FT ${type} sequence exceeds ${descriptor.id} range`);

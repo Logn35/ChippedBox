@@ -7,6 +7,9 @@ import { submitOnEnter, type Prompt } from "./Prompt";
 import { renderExport } from "../../audio/export";
 import { encodeMp3 } from "../../audio/mp3";
 import { exportSongHtml } from "../../audio/html-export";
+import { soloSong, stemFileNames } from "../../audio/stems";
+import { zipStore, type ZipEntry } from "../../audio/zip";
+import { channelDisplayName } from "../../model/channel-names";
 import { NumberBox, SelectRow, createIcon } from "../ui";
 /*
 Original BeepBox export code:
@@ -42,7 +45,7 @@ if (!ArrayBuffer.transfer) {
 	};
 }
 
-const {button, div, input, text} = html;
+const {button, div, input, span, text} = html;
 type LegacyNavigator = Navigator & {
 	msSaveOrOpenBlob?: (blob: Blob, defaultName?: string) => boolean;
 };
@@ -134,7 +137,7 @@ function readFormat(): ExportFormat {
 		const stored = window.localStorage.getItem(FORMAT_KEY);
 		if (FORMATS.some(f => f.value === stored)) return stored as ExportFormat;
 	} catch {}
-	return "wav";
+	return "mp3";
 }
 
 export class ExportPrompt implements Prompt {
@@ -151,8 +154,20 @@ export class ExportPrompt implements Prompt {
 	private readonly _compactRow: HTMLDivElement = div({className: "cb-export__row"}, [div({className: "cb-export__label"}, [text("Compact JSON:")]), this._compactJson]);
 	private readonly _formatSelect: SelectRow = new SelectRow({
 		ariaLabel: "Export format", options: FORMATS, value: this._format, wrapClass: "cb-export__select",
-		onChange: value => { this._format = value as ExportFormat; this._compactRow.hidden = this._format !== "json"; try { window.localStorage.setItem(FORMAT_KEY, this._format); } catch {} },
+		onChange: value => { this._format = value as ExportFormat; this._compactRow.hidden = this._format !== "json"; this._updateStems(); try { window.localStorage.setItem(FORMAT_KEY, this._format); } catch {} },
 	});
+	// Stem export: one file per ticked channel, zipped. The list and count only show while ticked.
+	private readonly _separate: HTMLInputElement = new Checkbox({ariaLabel: "Separate file for each channel", onChange: () => this._updateStems()}).el;
+	private readonly _separateRow: HTMLElement = html.element("label", {className: "cb-export__stems-toggle"}, [this._separate, span({}, [text("Separate file for each channel")])]);
+	private readonly _allButton: HTMLButtonElement = button({variant: "link"}, [text("All")]);
+	private readonly _noneButton: HTMLButtonElement = button({variant: "link"}, [text("None")]);
+	private readonly _channelList: HTMLDivElement = div({className: "cb-export__stem-list cb-thin-scroll", role: "group", "aria-label": "Channels"});
+	private readonly _channelChecks: HTMLInputElement[] = [];
+	private readonly _fileCount: HTMLDivElement = div({className: "cb-export__stem-count", "aria-live": "polite"});
+	private readonly _channelPicker: HTMLDivElement = div({className: "cb-export__stem-picker"}, [
+		div({className: "cb-export__stem-header"}, [span({}, [text("Channels:")]), span({className: "cb-export__stem-links"}, [this._allButton, this._noneButton])]),
+		this._channelList,
+	]);
 	private readonly _progressBar: HTMLDivElement = div({className: "cb-export__progress-bar"});
 	private readonly _progressLabel: HTMLDivElement = div({className: "cb-export__progress-label"}, [text("0%")]);
 	private readonly _progress: HTMLDivElement = div({className: "cb-export__progress"}, [this._progressBar, this._progressLabel]);
@@ -170,6 +185,9 @@ export class ExportPrompt implements Prompt {
 		]),
 		this._formatSelect.el,
 		this._compactRow,
+		this._separateRow,
+		this._channelPicker,
+		this._fileCount,
 		this._progress,
 		div({className: "cb-export__buttons"}, [this._exportButton]),
 	]);
@@ -189,7 +207,18 @@ export class ExportPrompt implements Prompt {
 		this._compactRow.hidden = this._format !== "json";
 		this._compactJson.addEventListener("change", () => { try { window.localStorage.setItem(COMPACT_KEY, this._compactJson.checked ? "1" : "0"); } catch {} });
 
+		song.channels.forEach((channel, index) => {
+			const name = channelDisplayName(song, index);
+			const check = new Checkbox({ariaLabel: name, checked: !channel.muted, onChange: () => this._updateStems()}).el;
+			this._channelChecks.push(check);
+			this._channelList.appendChild(html.element("label", {className: "cb-export__stem", style: "--channel-color: " + song.getChannelColorBright(index)}, [check, span({className: "cb-export__stem-name"}, [text(name)])]));
+		});
+		this._allButton.addEventListener("click", () => this._tickAll(true));
+		this._noneButton.addEventListener("click", () => this._tickAll(false));
+
 		this._fileName.addEventListener("input", ExportPrompt._validateFileName);
+		this._fileName.addEventListener("input", this._updateStems);
+		this._updateStems();
 		this._enableIntro.addEventListener("change", this._updateLength);
 		this._enableOutro.addEventListener("change", this._updateLength);
 		this._exportButton.addEventListener("click", this._export);
@@ -206,6 +235,7 @@ export class ExportPrompt implements Prompt {
 		this._disposed = true; this._exportAbort.abort();
 		this._removeEnter();
 		this._fileName.removeEventListener("input", ExportPrompt._validateFileName);
+		this._fileName.removeEventListener("input", this._updateStems);
 		this._enableIntro.removeEventListener("change", this._updateLength);
 		this._enableOutro.removeEventListener("change", this._updateLength);
 		this._exportButton.removeEventListener("click", this._export);
@@ -243,11 +273,53 @@ export class ExportPrompt implements Prompt {
 
 	private _setBusy(busy: boolean): void {
 		this._exporting = busy;
-		this._exportButton.disabled = busy;
+		this._updateStems();
+	}
+
+	private _isAudio(): boolean { return this._format === "wav" || this._format === "mp3"; }
+
+	private _tickedChannels(): number[] {
+		return this._channelChecks.flatMap((check, index) => check.checked ? [index] : []);
+	}
+
+	private _tickAll(checked: boolean): void {
+		for (const check of this._channelChecks) check.checked = checked;
+		this._updateStems();
+	}
+
+	private _updateStems = (): void => {
+		const audio = this._isAudio(), stems = audio && this._separate.checked;
+		this._separateRow.hidden = !audio;
+		this._channelPicker.hidden = !stems;
+		this._fileCount.hidden = !stems;
+		const count = this._tickedChannels().length;
+		this._fileCount.textContent = count ? count + (count === 1 ? " file in " : " files in ") + this._fileName.value.trim() + ".zip" : "No channels selected";
+		this._exportButton.disabled = this._exporting || (stems && count === 0);
+	}
+
+	/** One render per channel, all with the same intro, loop count and outro, so every stem has the same length. */
+	private async _renderStems(channels: number[], mp3: boolean, name: string, intro: boolean, outro: boolean, loops: number): Promise<Blob> {
+		const song = this._doc.song, signal = this._exportAbort.signal;
+		const wire = song.toBase64String(), loopStart = song.loopStart;
+		const names = stemFileNames(song, channels, name, mp3 ? ".mp3" : ".wav");
+		const entries: ZipEntry[] = [];
+		for (let i = 0; i < channels.length; i++) {
+			// One bar for all files; an MP3 file is half rendering, half encoding.
+			const progress = (fraction: number) => this._setProgress((i + fraction) / channels.length, "");
+			progress(0);
+			const {left, right, sampleRate} = await renderExport(soloSong(wire, channels[i]), intro, outro, loops, loopStart, signal, f => progress(mp3 ? f / 2 : f));
+			const data = mp3 ? await encodeMp3(left, right, sampleRate, f => progress((1 + f) / 2), signal) : encodeWav(left, right, sampleRate);
+			signal.throwIfAborted();
+			entries.push({name: names[i], data});
+		}
+		this._setProgress(1, "Packaging...");
+		return zipStore(entries);
 	}
 
 	private _export = async (): Promise<void> => {
 		if (this._exporting || this._disposed || this._exportAbort.signal.aborted) return;
+		const stems = this._isAudio() && this._separate.checked ? this._tickedChannels() : null;
+		if (stems && stems.length === 0) return;
 		this._setBusy(true);
 		const name = this._fileName.value.trim();
 		const intro = this._enableIntro.checked, outro = this._enableOutro.checked, loops = this._loopCount.value;
@@ -268,6 +340,10 @@ export class ExportPrompt implements Prompt {
 					extension = ".html";
 					break;
 				default: {
+					if (stems) {
+						blob = await this._renderStems(stems, this._format === "mp3", name, intro, outro, loops); extension = ".zip";
+						break;
+					}
 					this._setProgress(0, "");
 					const {left, right, sampleRate} = await renderExport(
 						this._doc.song.toBase64String(), intro, outro, loops, this._doc.song.loopStart, this._exportAbort.signal, f => this._setProgress(f, ""));
@@ -286,8 +362,7 @@ export class ExportPrompt implements Prompt {
 		} catch (error) {
 			if (this._exportAbort.signal.aborted) return;
 			this._setProgress(0, error instanceof Error ? error.message : String(error));
-			this._exportButton.disabled = false;
-			this._exporting = false;
+			this._setBusy(false);
 			throw error; // surfaces in the console as before; the prompt stays open with the message
 		}
 		this._exporting = false;

@@ -72,6 +72,7 @@ export const registry: Entry[] = [
     { name: "Button", render: () => ([
         ["prompt", "Prompts / Export, Import, Close", "Export"],
         ["prompt-close", "Prompt corner / Close", "×"],
+        ["link", "Export channel list / All, None", "All"],
         ["footer", "Instrument footer / Copy, Paste, Export, Import", "Copy"],
         ["instrument-tab", "Instrument bar / instrument number", "1"],
         ["instrument-action", "Instrument bar / add, remove", "+"],
@@ -122,7 +123,15 @@ export const registry: Entry[] = [
         const menu = new UI.PopupMenu({ entries: entries(), variant: style, width: 260, onClose: () => report("Menu closed") });
         const trigger = action("Open " + style, () => { menu.openAt(trigger); report("Menu open"); });
         return variant(style + " / closed; click for open", trigger, { dispose: () => menu.close() });
-    }) },
+    }).concat([(() => {
+        const nested: UI.PopupMenuEntry[] = [...entries(), { kind: "divider" }, { kind: "submenu", id: "more", label: "More options", entries: [
+            { kind: "item", id: "subFirst", label: "First", shortcut: "1", onSelect: () => report("first") },
+            { kind: "item", id: "subSecond", label: "Second", onSelect: () => report("second") },
+        ] }];
+        const menu = new UI.PopupMenu({ entries: nested, variant: "top", width: 260, onClose: () => report("Menu closed") });
+        const trigger = action("Open submenu", () => { menu.openAt(trigger); report("Menu open"); });
+        return variant("submenu / closed; click for open", trigger, { dispose: () => menu.close() });
+    })()]) },
     { name: "SectionBox", render: () => [
         variant("Sequences empty", new UI.SectionBox({title:"Sequences",glyph:"\u25bc",buttonLabel:"Sequences menu",onClick:()=>report("Sequences menu")}).el),
         variant("Sequences one lane", new UI.SectionBox({title:"Sequences",glyph:"\u25bc",buttonLabel:"Sequences menu",children:[new UI.SequenceLane({title:"Duty",min:0,max:3,isDuty:true,data:{values:[0,1]},onCommit:report}).el]}).el),
@@ -131,8 +140,9 @@ export const registry: Entry[] = [
     ] },
     { name: "SectionHeader", render: () => [variant("Menu", new UI.SectionHeader({ title: "Effects", buttonIcon: "chevron-down", buttonAriaLabel: "Effects menu", onButtonClick: () => report("Effects menu") }).el), variant("Add + disclosure", new UI.SectionHeader({ title: "Envelopes", buttonIcon: "plus", buttonAriaLabel: "Add envelope", onButtonClick: () => report("Add"), disclosure: { onClick: () => report("Disclosure") } }).el), variant("Long title", new UI.SectionHeader({ title: long, buttonIcon: "plus", buttonAriaLabel: "Add" }).el)] },
     { name: "SelectRow", render: () => [variant("Neutral", new UI.SelectRow({ label: "Wave:", value: "chip", options: [], menuEntries: entries(), onChange: report }).el), variant("Accent + disclosure", new UI.SelectRow({ label: "Wave:", value: "chip", options: [], menuEntries: entries(), menuAccent: true, onChange: report, disclosure: { onClick: () => report("Disclosure") } }).el), variant("Long / bare", new UI.SelectRow({ value: "long", options: [], menuEntries: entries(), onChange: report }).el)] },
-    { name: "SequenceLane", render: () => [variant("Volume / loop + release", new UI.SequenceLane({ title: "Volume", min: 0, max: 15, data: { values: [0, 8, 15, 10, 4], loop: 1, release: 3 }, onInput: report, onCommit: report, onToggleOpen: report }).el), variant("Duty", new UI.SequenceLane({ title: "Duty", min: 0, max: 3, isDuty: true, levelLabels: ["12.5%", "25%", "50%", "75%"], data: { values: [0, 1, 2, 3] }, onInput: report, onCommit: report }).el), variant("Signed / closed", new UI.SequenceLane({ title: "Pitch", min: -12, max: 12, open: false, data: { values: [-12, 0, 12] }, onInput: report, onCommit: report, onToggleOpen: report }).el), variant("Empty", new UI.SequenceLane({ title: "Empty", min: 0, max: 15, data: { values: [] }, onInput: report, onCommit: report }).el), ...channels(() => variant("Volume", new UI.SequenceLane({ title: "Volume", min: 0, max: 15, data: { values: [0, 8, 15] }, onInput: report, onCommit: report }).el))] },
-    { name: "Slider", render: () => [variant("Accent", new UI.Slider({min:0,max:10,value:5,accent:true,...events}).el),...sliderVariants("Slider"), variant("Octave + fifth markers", new UI.Slider({ min: -12, max: 12, value: 0, markers: [{ ratio: 0, kind: "octave" }, { ratio: 0.5, kind: "octave" }, { ratio: 7 / 24, kind: "fifth" }, { ratio: 1, kind: "octave" }], ...events }).el), ...channels(() => variant("Midpoint", new UI.Slider({ min: 0, max: 10, value: 5, ...events }).el))] },
+    { name: "SequenceLane", render: () => [variant("Volume / loop + release", new UI.SequenceLane({ title: "Volume", min: 0, max: 15, data: { values: [0, 8, 15, 10, 4], loop: 1, release: 3 }, onInput: report, onCommit: report, onToggleOpen: report }).el), variant("Duty", new UI.SequenceLane({ title: "Duty", min: 0, max: 3, isDuty: true, levelLabels: ["12.5%", "25%", "50%", "75%"], data: { values: [0, 1, 2, 3] }, onInput: report, onCommit: report }).el), variant("Signed / closed", new UI.SequenceLane({ title: "Pitch", min: -12, max: 12, open: false, data: { values: [-12, 0, 12] }, onInput: report, onCommit: report, onToggleOpen: report }).el), variant("Empty", new UI.SequenceLane({ title: "Empty", min: 0, max: 15, data: { values: [] }, onInput: report, onCommit: report }).el), ...channels(() => variant("Volume", new UI.SequenceLane({ title: "Volume", min: 0, max: 15, data: { values: [0, 8, 15] }, onInput: report, onCommit: report }).el)), variant("Arpeggio with mode dropdown", new UI.SequenceLane({ title: "Arpeggio", min: -48, max: 48, modes: { labels: ["Absolute", "Fixed", "Relative"], value: () => 0, disabled: i => i === 2, onChange: report }, data: { values: [0, 4, 7] }, onInput: report, onCommit: report, onToggleOpen: report }).el)] },
+    { name: "SequenceLaneHeader", render: () => [variant("Title", new UI.SequenceLaneHeader({ title: "Volume", open: true, onToggle: () => report("Toggle") }).el), variant("Closed", new UI.SequenceLaneHeader({ title: "Pitch", open: false, onToggle: () => report("Toggle") }).el), variant("Mode dropdown", new UI.SequenceLaneHeader({ title: "Arpeggio", open: true, modes: { labels: ["Absolute", "Fixed", "Relative"], value: () => 1, disabled: i => i === 2, onChange: report }, onToggle: () => report("Toggle") }).el)] },
+    { name: "Slider", render: () => [variant("Accent", new UI.Slider({min:0,max:10,value:5,accent:true,...events}).el),...sliderVariants("Slider"), variant("Octave + fifth markers", new UI.Slider({ min: -12, max: 12, value: 0, markers: [{ ratio: 0, kind: "octave" }, { ratio: 0.5, kind: "octave" }, { ratio: 7 / 24, kind: "fifth" }, { ratio: 1, kind: "octave" }], ...events }).el), variant("Markers set after construction", (() => { const slider = new UI.Slider({ min: 0, max: 24, value: 12, ...events }); slider.setMarkers([{ ratio: 0, kind: "octave" }, { ratio: 19 / 24, kind: "fifth" }]); return slider.el; })()), ...channels(() => variant("Midpoint", new UI.Slider({ min: 0, max: 10, value: 5, ...events }).el))] },
     { name: "SliderRow", render: () => [...sliderVariants("SliderRow"), variant("Long label", new UI.SliderRow({ label: long, min: 0, max: 10, value: 5, ...events }).el)] },
     { name: "SliderNumberRow", render: () => [...sliderVariants("SliderNumberRow"), variant("Decimals + disclosure", new UI.SliderNumberRow({ label: "Pan:", min: -1, max: 1, step: 0.01, decimals: 2, value: 0.25, disclosure: { onClick: () => report("Disclosure") }, ...events }).el)] },
     { name: "TopbarFeatures", render: () => {
@@ -167,7 +177,7 @@ for (const entry of registry) {
         const card = document.createElement("section"); card.className = "cb-gallery-card"; card.dataset.variant = v.name;
         const label = document.createElement("h3"); label.textContent = v.name;
         const frame = container(v.el);
-        if (["Box", "CheckboxRow", "DisclosureButton", "Divider", "InstrumentDropdown", "PanelRow", "SectionHeader", "SelectRow", "SectionBox", "SequenceLane", "Slider", "SliderRow", "SliderNumberRow"].includes(entry.name)) frame.className = "cb-instrument-column";
+        if (["Box", "CheckboxRow", "DisclosureButton", "Divider", "InstrumentDropdown", "PanelRow", "SectionHeader", "SelectRow", "SectionBox", "SequenceLane", "SequenceLaneHeader", "Slider", "SliderRow", "SliderNumberRow"].includes(entry.name)) frame.className = "cb-instrument-column";
         const surface = container(frame); surface.className = "beepboxEditor cb-ui-root cb-gallery-surface";
         card.append(label, surface); cards.append(card); if(v.dispose)cleanups.push(v.dispose);
     }

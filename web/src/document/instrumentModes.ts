@@ -80,8 +80,9 @@ export function perNoteExitLosesSound(doc:SongDocument,mode=1):boolean {
 export class ChangeNoteInstrument extends Change {
     constructor(doc:SongDocument, notes:import("../model").Note[], instrument:number){super();for(const n of notes)if(n.instrument!==instrument){n.instrument=instrument;this._didSomething();}doc.notifier.changed();}
 }
+// interval: a piano roll note-time selection; only notes overlapping it change (whole notes, never split).
 export class ChangeSetNotesInstrument extends Change {
-    constructor(doc:SongDocument){super();if(doc.song.instrumentMode!==4)return;
+    constructor(doc:SongDocument,interval:{start:number;end:number}|null=null){super();if(doc.song.instrumentMode!==4)return;
         const selection=doc.instrumentSelection?.() ?? {barStart:doc.bar,barEnd:doc.bar,channelStart:doc.channel,channelEnd:doc.channel};
         for(let ci=selection.channelStart;ci<=selection.channelEnd;ci++) {
             const c=doc.song.channels[ci],seen=new Map<number,number>();
@@ -96,7 +97,7 @@ export class ChangeSetNotesInstrument extends Change {
                     if(free>=0){const clone=new Pattern();clone.notes=c.patterns[num-1].cloneNotes();clone.instruments=c.patterns[num-1].instruments.slice();c.patterns[free]=clone;c.bars[b]=num=free+1;this._didSomething();}
                 }
                 seen.set(original,num);
-                const change=new ChangeNoteInstrument(doc,c.patterns[num-1].notes,Math.min(doc.getCurrentInstrument(),c.instruments.length-1));
+                const change=new ChangeNoteInstrument(doc,c.patterns[num-1].notes.filter(n=>!interval||(n.end>interval.start&&n.start<interval.end)),Math.min(doc.getCurrentInstrument(),c.instruments.length-1));
                 if(!change.isNoop())this._didSomething();
             }
         }

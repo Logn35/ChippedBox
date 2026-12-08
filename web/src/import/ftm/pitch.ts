@@ -9,6 +9,13 @@ export function vibrato(param: number, phase: number) {
   const q = phase >> 4, j = q & 1 ? 15 - (phase & 15) : phase & 15;
   return Math.trunc(Math.sin(j / 16 * (3.1415 / 2)) * depth[param & 15]) * (q >= 2 ? -1 : 1);
 }
+/**
+ * Timer units that Pxx and vibrato add to the period. Both bend upward for positive values
+ * (P above 80 shortens the period), as measured on the FamiTracker reference recordings.
+ */
+export function effectOffset(x: Profile) {
+  return 128 - x.fine - (x.vib >> 4 ? vibrato(x.vib, x.phase) : 0);
+}
 export function simulate(rows: TimelineRow[], channel: number, framesPerPart: number) {
   const timer = (n:number) => period(n,channel), maxPeriod = channel>=5?4095:2047;
   const samples: Profile[] = [], cuts = new Map<number,number>(), profiles = new Map<number,Profile>(), counts: Record<string,number> = {};
@@ -63,7 +70,7 @@ export function interval(sim: ReturnType<typeof simulate>, tick: number, ft: num
   return x ? Math.round(12 * Math.log2((sim.timer(ft) + 1) / (x.period + 1))) : 0;
 }
 // Musical pitch is coarse eighth-semitones (key 3) plus whole semitones
-// (key 4). Derive the interval from the timer divider at this note's pitch.
+// (key 4); kept for the follow-up demo. Derive the interval from the timer divider at this note's pitch.
 export function musical(offset: number, note: number, channel = 0) {
   const base = period(note,channel), timer = Math.max(0, Math.min(channel>=5?4095:2047, base + offset));
   const semitones = 12 * Math.log2((base + 1) / (timer + 1));
@@ -71,29 +78,21 @@ export function musical(offset: number, note: number, channel = 0) {
   const fine = Math.max(-8, Math.min(8, Math.round((semitones - whole) * 8)));
   return [fine || 0, whole || 0];
 }
-export interface SeqMod {target: number; clock: {us: number}; values: number[]; loop?: number; release?: number}
-export function musicalSequences(offsets: number[], note: number, markers: {loop?:number} = {}, channel = 0, us = 16667) {
-  const values = offsets.map(o => musical(o, note, channel));
-  return [3, 4].map((target, j): SeqMod => ({target, clock: {us}, values: values.map(v => v[j]), ...markers}));
-}
-export function effectOffsets(profile: Profile) {
-  const {fine, vib, phase} = profile;
-  const offsets = [], speed = vib >> 4;
-  let ph = phase;
-  do { offsets.push(fine - 128 + (speed ? vibrato(vib, ph) : 0)); ph = (ph + speed) & 63; } while (ph !== phase);
-  return offsets;
-}
-export function fineSequence(profile: Profile, note = 36, channel = 0, us = 16667) {
-  return musicalSequences(effectOffsets(profile), note, {loop: 0}, channel, us);
-}
-export function pins(sim: ReturnType<typeof simulate>, note: {tick:number; part:number; ft:number}, duration: number, endTick: number, volumes: NotePin[], includeEffects = false) {
+export function pins(sim: ReturnType<typeof simulate>, note: {tick:number; part:number; ft:number}, duration: number, endTick: number, volumes: NotePin[], includeEffects = false, arpAt?: (age: number) => number) {
   const all: NotePin[] = [];
   for (let time = 0; time <= duration; time++) {
     let volume = volumes[0].volume;
     for (const pin of volumes) if (pin.time <= time) volume = pin.volume;
     const tick = Math.max(note.tick, Math.min((note.part + time) * sim.framesPerPart, endTick - 1));
     const x = sim.samples[Math.max(0, Math.min(sim.samples.length - 1, Math.round(tick)))];
-    const timer = x && includeEffects ? Math.max(0, Math.min(sim.maxPeriod, x.period + x.fine - 128 + (x.vib >> 4 ? vibrato(x.vib, x.phase) : 0))) : null;
+    const timer = x && includeEffects ? Math.max(0, Math.min(sim.maxPeriod, x.period + effectOffset(x))) : null;
+    // FT adds slides and effects to the arpeggiated note's period, so measure the bend there.
+    const arp = arpAt && x ? arpAt(tick - note.tick) : 0;
+    if (arp) {
+      const arped = sim.timer(note.ft + arp), shifted = Math.max(0, Math.min(sim.maxPeriod, arped + (timer ?? x.period) - sim.timer(note.ft)));
+      all.push({interval: Math.round(12 * Math.log2((arped + 1) / (shifted + 1))), time, volume});
+      continue;
+    }
     all.push({interval: timer === null ? interval(sim, tick, note.ft) : Math.round(12 * Math.log2((sim.timer(note.ft)+1)/(timer!+1))), time, volume});
   }
   return all.filter((p, i) => i === 0 || i === all.length - 1 ||

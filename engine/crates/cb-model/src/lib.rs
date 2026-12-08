@@ -70,6 +70,9 @@ pub struct Pattern {
 pub struct Channel {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
+    /// The number a renamed channel keeps (web channel-names.ts); 0 = numbered automatically.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub number: u32,
     pub octave: i32,
     pub instruments: Vec<Instrument>,
     pub patterns: Vec<Pattern>,
@@ -150,6 +153,7 @@ impl Default for Song {
             channels: (0..4)
                 .map(|i| Channel {
                     name: String::new(),
+                    number: 0,
                     octave: 3 - i,
                     instruments: vec![if i == 3 {
                         Instrument {
@@ -170,6 +174,7 @@ impl Pattern {
     pub fn instrument_list(&self) -> Vec<i32> { if self.instruments.is_empty() {vec![self.instrument]} else {self.instruments.clone()} }
 }
 fn is_zero(n: &i32) -> bool { *n == 0 }
+fn is_zero_u32(n: &u32) -> bool { *n == 0 }
 impl Song {
     pub fn grid(&self) -> i32 { if self.rhythm == 0 {self.parts_per_beat} else {self.rhythm} }
     pub fn voice_parts(&self) -> i32 { if self.voice_parts_per_beat == 0 {self.parts_per_beat} else {self.voice_parts_per_beat} }
@@ -231,6 +236,7 @@ impl Song {
                 .enumerate()
                 .map(|(ci, c)| Channel {
                     name: String::new(),
+                    number: 0,
                     octave: c.octave,
                     patterns: c.patterns.into_iter().map(|mut p|{for n in &mut p.notes {for pin in &mut n.pins {pin.volume*=5;}}p}).collect(),
                     bars: c.bars,
@@ -311,6 +317,14 @@ mod rhythm_tests {
 #[cfg(test)]
 mod continuation_tests {
     use super::*;
+    #[test]
+    fn continue_transition_round_trips() {
+        let mut song=Song::default();let before=song.to_base64();
+        song.channels[0].instruments[0].state.set("transition",ParamValue::Int(5)).unwrap();
+        let url=song.to_base64();assert_ne!(url,before);assert_eq!(Song::from_base64(&url),song);
+        let json=song.to_json(true,1,true);
+        assert!(json.to_string().contains("\"continue\""));assert_eq!(Song::from_json(&json),song);
+    }
     #[test]
     fn continuation_wire_and_json_only_at_bar_start() {
         for mode in [1,4] {

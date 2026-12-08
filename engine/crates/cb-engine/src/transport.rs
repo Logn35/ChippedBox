@@ -20,6 +20,7 @@ pub struct PreparedSong {
     /// Per channel/instrument 2A03 sweep settings.
     pub dpcm_kits: Vec<Vec<Vec<Option<cb_model::DpcmKey>>>>,
     pub sweeps: crate::devices::ricoh_2a03::sweep::SweepTable,
+    pub pitches: crate::effects::pitch::PitchTable,
 }
 impl PreparedSong {
     pub fn new(song: &Song) -> Self {
@@ -58,11 +59,19 @@ impl PreparedSong {
             ticks_per_beat: (song.wire_song().parts_per_beat * 4) as u32,
             dpcm_kits: song.channels.iter().map(|c|c.instruments.iter().map(|i|match i.state.get("dpcm_kit") {Some(cb_model::ParamValue::DpcmKit(k))=>k.clone(),_=>vec![]}).collect()).collect(),
             sweeps: crate::devices::ricoh_2a03::sweep::table(song),
+            pitches: crate::effects::pitch::table(song),
         }
     }
 }
 fn adjacent_notes_have_matching_pitches(first:&cb_model::Note,second:&cb_model::Note)->bool {
     first.pitches.len()==second.pitches.len() && first.pins.last().is_some_and(|pin|first.pitches.iter().all(|pitch|second.pitches.contains(&(pitch+pin.interval))))
+}
+/// Whether the first note of `next` starts where the last note of `previous` ends, at a bar
+/// line, on an instrument whose transition is "continue".
+fn continues_by_transition(channel:&cb_model::legacy::Channel,previous:Option<&cb_model::Pattern>,next:Option<&cb_model::Pattern>,bar_parts:i32)->bool {
+    let (Some(last),Some(pattern))=(previous.and_then(|p|p.notes.last()),next) else {return false;};
+    pattern.notes.first().is_some_and(|note|last.end==bar_parts && note.start==0
+        && channel.instruments[(note.instrument.unwrap_or(pattern.instrument) as usize).min(channel.instruments.len()-1)].transition==crate::modulators::transition::CONTINUE)
 }
 struct RenderBlock {
     spa: usize,
@@ -102,6 +111,7 @@ pub struct Synth {
     sequences: crate::modulators::sequences::SequenceTable,
     dpcm_kits: Vec<Vec<Vec<Option<cb_model::DpcmKey>>>>,
     sweeps: crate::devices::ricoh_2a03::sweep::SweepTable,
+    pitches: crate::effects::pitch::PitchTable,
     sequence_generation: u64,
     pub enable_intro: bool,
     pub enable_outro: bool,
@@ -181,6 +191,7 @@ impl Synth {
             sequence_generation: 1,
             sequences: prepared.sequences,
             sweeps: prepared.sweeps,
+            pitches: prepared.pitches,
             dpcm_kits: prepared.dpcm_kits,
             inserts: prepared.inserts,
             enable_intro: true,
@@ -228,6 +239,7 @@ impl Synth {
         self.inserts = p.inserts;
         self.sequences = p.sequences;
         self.sweeps = p.sweeps;
+        self.pitches = p.pitches;
         self.dpcm_kits = p.dpcm_kits;
     }
     /// Commit a view already built by prepare_song, outside the audio callback.
@@ -241,6 +253,7 @@ impl Synth {
         self.commit_legacy_song(song);
         self.sequences = sequences;
         self.sweeps = vec![];
+        self.pitches = vec![];
         self.dpcm_kits = vec![];
     }
     fn commit_legacy_song(&mut self, song: cb_model::legacy::Song) {
@@ -799,6 +812,12 @@ impl Synth {
                         .and_then(|c| c.get(index.min(channel.instruments.len() - 1)))
                         .copied()
                         .unwrap_or_default();
+                    tone.pitch_offset = self
+                        .pitches
+                        .get(ch)
+                        .and_then(|c| c.get(index.min(channel.instruments.len() - 1)))
+                        .copied()
+                        .unwrap_or_default();
                     tone.has_mod_release = tone.sequences.has_release();
                 }
                 #[cfg(feature = "profile")]
@@ -1005,7 +1024,9 @@ impl Synth {
                                     for (ch, tone) in self.tones.iter_mut().enumerate() {
                                         let live = (self.piano_pressed && self.source_channels.get(ch).copied().unwrap_or((ch,true)) == (self.piano_channel,true))
                                             || (self.preview_active && self.source_channels.get(ch).copied().unwrap_or((ch,true)) == (self.preview_channel,true));
-                                        let continuation=s.channels[ch].bars.get(self.bar as usize).and_then(|i|if *i>0{s.channels[ch].patterns.get(*i as usize-1)}else{None}).and_then(|p|p.notes.first()).is_some_and(|n|n.start==0 && n.continues_last_pattern);
+                                        let pattern_at=|bar:i32|s.channels[ch].bars.get(bar as usize).and_then(|i|if *i>0{s.channels[ch].patterns.get(*i as usize-1)}else{None});
+                                        let continuation=pattern_at(self.bar).and_then(|p|p.notes.first()).is_some_and(|n|n.start==0 && n.continues_last_pattern)
+                                            || continues_by_transition(&s.channels[ch],pattern_at(previous_bar),pattern_at(self.bar),s.beats_per_bar*s.parts_per_beat);
                                         if tone.has_mod_release && !live && !continuation {
                                             cleared |= tone.active;
                                             tone.reset();
@@ -1034,7 +1055,8 @@ impl Synth {
                                 let pattern_at=|bar:i32|channel.bars.get(bar as usize).and_then(|i| if *i>0 {channel.patterns.get(*i as usize-1)} else {None});
                                 let previous=pattern_at(previous_bar).and_then(|p|p.notes.last());
                                 let next=pattern_at(self.bar).and_then(|p|p.notes.first());
-                                let continues=!ended && tone.active && matches!((previous,next),(Some(a),Some(b)) if a.end==s.beats_per_bar*s.parts_per_beat && b.start==0 && b.continues_last_pattern && adjacent_notes_have_matching_pitches(a,b));
+                                let continues=!ended && tone.active && (matches!((previous,next),(Some(a),Some(b)) if a.end==s.beats_per_bar*s.parts_per_beat && b.start==0 && b.continues_last_pattern && adjacent_notes_have_matching_pitches(a,b))
+                                    || continues_by_transition(channel,pattern_at(previous_bar),pattern_at(self.bar),s.beats_per_bar*s.parts_per_beat));
                                 tone.continuation_parts=if continues {tone.continuation_parts+previous.unwrap().end-previous.unwrap().start} else {0};
                             }
                         }

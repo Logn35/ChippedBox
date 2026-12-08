@@ -1,5 +1,6 @@
 import { html, svgElement } from "../shell/html";
 import { createIcon } from "./icons";
+import { SequenceLaneHeader, type SequenceLaneModes } from "./SequenceLaneHeader";
 
 export interface SequenceData {
 	values: number[];
@@ -22,6 +23,8 @@ export interface SequenceLaneOptions {
 	onToggleOpen?: (open: boolean) => void;
 	onInput?: (data: SequenceData) => void;
 	onCommit?: (data: SequenceData) => void;
+	/** A mode dropdown in the header (the arpeggio's absolute/fixed/relative). */
+	modes?: SequenceLaneModes;
 }
 
 // Logical drawing coordinates; physical geometry comes only from SequenceLane CSS tokens.
@@ -32,17 +35,15 @@ const STRIP_H = 12;
 
 export class SequenceLane {
 	public readonly el: HTMLDivElement;
-	private readonly headerBtn: HTMLButtonElement;
-	private readonly arrowSpan: HTMLSpanElement;
-	private readonly titleText: Text;
+	private readonly header: SequenceLaneHeader;
 	private readonly axisEl: HTMLDivElement;
 	private readonly graphSvg: SVGSVGElement;
 	private readonly stripSvg: SVGSVGElement;
 	private readonly countEl: HTMLSpanElement;
 	private readonly valuesInput: HTMLInputElement;
 
-	private readonly min: number;
-	private readonly max: number;
+	private min: number;
+	private max: number;
 	private readonly isDuty: boolean;
 	private readonly levelLabels?: ReadonlyArray<string>;
 	private barColor: string;
@@ -86,21 +87,10 @@ export class SequenceLane {
 		this.onInput = options.onInput;
 		this.onCommit = options.onCommit;
 
-		this.titleText = html.text(options.title);
-		this.titleText = html.text(options.title) as Text;
-		this.arrowSpan = html.span({}, [html.text(this.isOpen ? "▾" : "▸")]);
-		this.headerBtn = html.button(
-			{
-				variant: "sequence-header", type: "button",
-				className: "cb-seq-lane__header cb-ui-focus",
-				"aria-expanded": this.isOpen ? "true" : "false",
-			},
-			[this.arrowSpan, this.titleText],
-		);
-		this.headerBtn.addEventListener("click", () => {
+		this.header = new SequenceLaneHeader({title: options.title, open: this.isOpen, modes: options.modes, onToggle: () => {
 			this.setOpen(!this.isOpen);
 			this.onToggleOpen?.(this.isOpen);
-		});
+		}});
 
 		this.axisEl = html.div({ className: "cb-seq-lane__axis" });
 		this.buildAxisLabels();
@@ -165,24 +155,34 @@ export class SequenceLane {
 		]);
 
 		this.el = html.div(
-			{ className: `cb-seq-lane${this.isOpen ? "" : " cb-seq-lane--closed"}` },
-			[this.headerBtn, body],
+			{ className: `cb-seq-lane${this.header.hasModes ? " cb-seq-lane--modes" : ""}${this.isOpen ? "" : " cb-seq-lane--closed"}` },
+			[this.header.el, body],
 		);
 
 		this.render();
 	}
 
+	/** Re-reads the mode dropdown's value after the instrument changes. */
+	public renderMode(): void { this.header.render(); }
+
 	/** Retitles the lane (e.g. a volume lane that drives a rate). */
 	public setTitle(title: string): void {
-		this.titleText.data = title;
+		this.header.setTitle(title);
 		this.valuesInput.setAttribute("aria-label", `${title} values`);
 	}
 
 	public setOpen(open: boolean): void {
 		this.isOpen = open;
-		this.arrowSpan.textContent = open ? "▾" : "▸";
-		this.headerBtn.setAttribute("aria-expanded", open ? "true" : "false");
+		this.header.setOpen(open);
 		this.el.classList.toggle("cb-seq-lane--closed", !open);
+	}
+
+	/** Changes the value range (the 2A03 triangle's volume is 0-1); redraws the axis and graph. */
+	public setRange(min: number, max: number): void {
+		if (min === this.min && max === this.max) return;
+		this.min = min; this.max = max;
+		this.buildAxisLabels();
+		this.render();
 	}
 
 	public setData(data: SequenceData): void {
@@ -209,6 +209,8 @@ export class SequenceLane {
 	}
 
 	private buildAxisLabels(): void {
+		// Rebuilt by setRange, so drop the previous labels first.
+		for (const old of Array.from(this.axisEl.querySelectorAll(".cb-seq-lane__axis-label"))) old.remove();
 		const labels: { text: string; top: number }[] = [];
 		if (this.levelLabels && this.levelLabels.length === 4) {
 			const tops = [2, 18, 33, 49];

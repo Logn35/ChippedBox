@@ -44,13 +44,7 @@ export class Slider {
 		if (options.centerTick) {
 			this.track.appendChild(html.div({ className: "cb-slider__center-tick" }));
 		}
-		if (options.markers) {
-			for (const marker of options.markers) {
-				const mark = html.div({ className: `cb-slider__marker cb-slider__marker--${marker.kind}` });
-				mark.style.left = `calc(var(--size-3px) + (100% - var(--size-6px)) * ${marker.ratio})`;
-				this.track.appendChild(mark);
-			}
-		}
+		this.setMarkers(options.markers ?? []);
 
 		this.thumb = html.div({ className: "cb-slider__thumb" });
 		this.el = html.div(
@@ -88,6 +82,16 @@ export class Slider {
 		if (this.dragging) return;
 		this._value = this.clampAndSnap(value);
 		this.render();
+	}
+
+	/** Replaces the marks on the track. */
+	public setMarkers(markers: ReadonlyArray<SliderMarker>): void {
+		this.track.querySelectorAll(".cb-slider__marker").forEach(old => old.remove());
+		for (const marker of markers) {
+			const mark = html.div({ className: `cb-slider__marker cb-slider__marker--${marker.kind}` });
+			mark.style.left = `calc(var(--size-3px) + (100% - var(--size-6px)) * ${marker.ratio})`;
+			this.track.appendChild(mark);
+		}
 	}
 
 	private clampAndSnap(raw: number): number {

@@ -25,12 +25,15 @@ use cb_model::DeviceState;
 
 pub mod filter;
 pub mod lfo;
+pub mod pitch;
 #[cfg(feature = "test-fixture")]
 pub mod test_insert;
 pub mod tremolo;
 
 /// Canonical effect order (per-voice first, then post-mix inserts).
 pub const ORDER: &[&str] = &[
+    pitch::SHIFT_ID,
+    pitch::DETUNE_ID,
     tremolo::ID,
     filter::ID,
     #[cfg(feature = "test-fixture")]

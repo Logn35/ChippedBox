@@ -7,6 +7,7 @@ import type {DpcmKey,DpcmKit} from '../../model/dpcm';
 import {SampleSession,sampleName} from '../../samples/session';
 import {downmix} from '../../samples/loader';
 import {encodeDpcm,type DpcmResult} from '../../samples/dpcm';
+import {DAC_LOAD_ENTRY} from '../../model/dpcm';
 import {SliderNumberRow} from '../ui/SliderNumberRow';
 import {Box} from '../ui/Box';
 import {NumberBox} from '../ui/NumberBox';
@@ -39,7 +40,7 @@ export class DpcmPanel {
   for(let n=11;n>=0;n--){
    const pitch=()=>Math.min(84,this.octave*12+n);
    
-   const compact=new KeyDropdownRow({keyLabel:names[n],onKeyClick:()=>{this.key=pitch();this.render();},ariaLabel:'Sample for '+names[n],accent:true,onOpen:()=>{this.key=pitch();this.render();},entries:()=>this.sampleEntries(),value:()=>{const k=this.kit()[pitch()];return k?'sample-'+k.sound.entry:'none';},label:()=>{const k=this.kit()[pitch()],entry=this.doc.song.samples.find(e=>e.id===k?.sound.entry);return entry?sampleName(entry):k?'Missing sample':'—';},onChange:value=>{this.key=pitch();if(value==='add-samples'){this.openSamples();return;}this.assign(value==='none'?null:Number(value.slice(7)));}});
+   const compact=new KeyDropdownRow({keyLabel:names[n],onKeyClick:()=>{this.key=pitch();this.render();},ariaLabel:'Sample for '+names[n],accent:true,onOpen:()=>{this.key=pitch();this.render();},entries:()=>this.sampleEntries(),value:()=>{const k=this.kit()[pitch()];return k?'sample-'+k.sound.entry:'none';},label:()=>{const k=this.kit()[pitch()],entry=this.doc.song.samples.find(e=>e.id===k?.sound.entry);return entry?sampleName(entry):k?k.sound.entry===DAC_LOAD_ENTRY?'DAC level '+k.start:'Missing sample':'—';},onChange:value=>{this.key=pitch();if(value==='add-samples'){this.openSamples();return;}this.assign(value==='none'?null:Number(value.slice(7)));}});
    const dropdown=compact.dropdown,label=compact.key;label.classList.add('cb-dpcm-key');const sample=dropdown.el;sample.classList.add('cb-dpcm-sample');const warning=html.span({className:'cb-dpcm-warning'},[html.text('\u26a0')]);
    this.rows.push({label,sample,warning,dropdown});compact.el.classList.add('cb-dpcm-row');compact.el.append(warning);this.el.append(compact.el);
   }

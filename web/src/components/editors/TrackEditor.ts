@@ -1,7 +1,7 @@
 import {numberClipboard} from "../../document/clipboard";
 import { ChangeSelectInstrument } from "../../document/instrumentModes";
 import { PopupMenu } from "../ui/PopupMenu";
-import { deviceRegistry } from '../../model/devices';
+import { channelKind, channelDisplayName } from '../../model/channel-names';
 import { Config, Pattern, Song, Channel } from '../../model';
 import { ChangePatternsPerChannel, ChangeChannelName, ChangeChannelOrder, ChangeInsertChannel, ChangeRemoveChannel, ChangeSoloChannel, ChangeInstrumentMute, ChangePattern, ChangeBarPattern, ChangeChannelBar, ChangeInsertBar, ChangeDeleteBar } from '../../document/changes';
 import { ChangeGroup, ChangeSequence } from '../../document/Change';
@@ -32,21 +32,8 @@ SOFTWARE.
 */
 
 
-	function channelIconName(channel: Channel): UiIconName {
-		let first: UiIconName | null = null;
-		for (const inst of channel.instruments) {
-			const dev = deviceRegistry.devices.find(d => d.key === inst.state.device)?.id;
-			let icon: UiIconName;
-			if (dev === "fm") icon = "fm";
-			else if (dev === "2a03_pulse") icon = "2a03";
-			else if (dev === "vrc6") icon = "vrc6";
-			else if (dev === "noise") icon = inst.state.params.noise_type === 1 ? "noise-2a03" : "noise";
-			else icon = "chip";
-			if (first === null) first = icon;
-			else if (first !== icon) return "layers";
-		}
-		return first ?? "chip";
-	}
+	// The channel column icon is the channel's kind (model/channel-names.ts).
+	function channelIconName(channel: Channel): UiIconName { return channelKind(channel); }
 
 	class Box {
 		private readonly _text: Text = html.text("1");
@@ -475,7 +462,7 @@ SOFTWARE.
             const first=drum?song.pitchChannelCount:0,last=drum?song.getChannelCount()-1:song.pitchChannelCount-1;
             const menu=new PopupMenu({entries:[
                 {kind:"item",id:"channelRename",label:"Rename...",onSelect:()=>{
-                    const input=html.input({type:"text",value:song.channels[index].name,maxLength:30,"aria-label":"Channel name",className:"cb-track-channel-name"});
+                    const input=html.input({type:"text",value:song.channels[index].name,placeholder:channelDisplayName(song,index),maxLength:30,"aria-label":"Channel name",className:"cb-track-channel-name"});
                     input.setAttribute("aria-label","Channel name");input.style.top=(this._rulerHeight+index*this._channelHeight)+"px";this.container.appendChild(input);input.focus();input.select();
                     let done=false;const finish=(save:boolean)=>{if(done)return;done=true;if(save)this._doc.record(new ChangeChannelName(this._doc,index,input.value));input.remove();this.container.closest<HTMLElement>(".beepboxEditor")?.focus();};
                     input.addEventListener("blur",()=>finish(true));input.addEventListener("keydown",e=>{e.stopPropagation();if(e.key==="Enter"||e.key==="Escape"){e.preventDefault();finish(e.key==="Enter");}});
@@ -749,9 +736,10 @@ SOFTWARE.
                     svgElement("svg", {viewBox: "3 3 20 20", "aria-hidden": "true"}, [svgElement("path", {d: speakerPath + (channel.muted ? "" : waves), fill: "currentColor"})]),
                 ]);
                 const icon = html.div({className: "cb-track-instrument"}, [createIcon(iconName, 16)]);
+                // Position numbers (1, 2, 3 … and again from 1 for noise), independent of channel names.
                 const number = html.div({className: "cb-track-channel-number"}, [html.text(String(j < this._doc.song.pitchChannelCount ? j + 1 : j - this._doc.song.pitchChannelCount + 1))]);
                 speaker.style.display=this._doc.enableChannelMuting ? "" : "none";
-                const row = html.div({className: "cb-track-icon-row" + (channel.muted ? " is-muted" : ""), style: `--channel-color: ${this._doc.song.getChannelColorBright(j)};`, title: channel.name || `Channel ${j + 1}`}, [speaker, icon, number]);
+                const row = html.div({className: "cb-track-icon-row" + (channel.muted ? " is-muted" : ""), style: `--channel-color: ${this._doc.song.getChannelColorBright(j)};`, title: channelDisplayName(this._doc.song, j)}, [speaker, icon, number]);
                 speaker.addEventListener("mousedown", e => {
                     e.preventDefault();
                     this._doc.record(new ChangeInstrumentMute(this._doc, !channel.muted, j));

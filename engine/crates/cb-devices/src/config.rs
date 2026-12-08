@@ -207,7 +207,7 @@ pub const filter_volumes: &'static [f64] = &[0.2, 0.4, 0.7, 1.0, 0.5, 0.75, 1.0]
 // transitionNames
 #[allow(non_upper_case_globals)]
 pub const transition_names: &'static [&'static str] =
-    &["seamless", "sudden", "smooth", "slide", "portamento"];
+    &["seamless", "sudden", "smooth", "slide", "portamento", "continue"];
 // effectNames
 #[allow(non_upper_case_globals)]
 pub const effect_names: &'static [&'static str] = &[

@@ -1,5 +1,8 @@
 // MIT. Legacy transition stage; arithmetic and call position are preserved.
 use cb_model::{legacy::Instrument, Note};
+/// Index of "continue": a note that starts where the previous one ends sounds on from it
+/// (no attack; elapsed time carries over). Otherwise it behaves like "seamless".
+pub(crate) const CONTINUE: i32 = 5;
 #[inline(always)]
 pub(crate) fn apply(
     ins: &Instrument,
@@ -16,7 +19,7 @@ pub(crate) fn apply(
     let root = |n: &Note| if from_lowest { n.pitches.iter().copied().min().unwrap_or(0) } else { n.pitches[0] };
     if tick == (note.start * 4) as f64 {
         match ins.transition {
-            0 => *reset = false,
+            0 | CONTINUE => *reset = false,
             2 => *tvs = 0.0,
             3 | 4 => {
                 if let Some(p) = prev {

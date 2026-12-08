@@ -173,7 +173,8 @@ mod tests {
 
 /// New instruments use neutral values; descriptor defaults remain the wire defaults.
 pub(crate) fn clear_effects(state: &mut DeviceState) {
-    for (id, value) in [("transition", 0), ("chorus", 0), ("filter", 0), ("effect", 0)] {
+    use cb_devices::effects::{detune, pitch_shift};
+    for (id, value) in [("transition", 0), ("chorus", 0), ("filter", 0), ("effect", 0), ("pitch_shift", pitch_shift::CENTER), ("detune", detune::CENTER)] {
         if state.get(id).is_some() { state.set(id, ParamValue::Int(value)).unwrap(); }
     }
 }

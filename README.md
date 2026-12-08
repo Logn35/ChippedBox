@@ -1,6 +1,6 @@
 # ChippedBox
 
-ChippedBox is a browser-based chiptune editor built on [BeepBox](https://www.beepbox.co) by John Nesky. It focuses on NES sound: 2A03 pulse, triangle and noise, DPCM samples, and the VRC6 expansion chip, with FamiTracker-style sequences.
+ChippedBox is a browser-based chiptune editor built on [BeepBox](https://www.beepbox.co) by John Nesky. It focuses on the sound chips of retro consoles, built to sound like the real hardware. It currently has the NES's 2A03 (pulse, triangle, noise and DPCM samples) and the VRC6 expansion chip, with chips from other consoles to follow.
 
 It is in **alpha**. See [CHANGELOG.md](CHANGELOG.md) for everything that changed since BeepBox 2.3.
 

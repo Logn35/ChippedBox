@@ -291,3 +291,72 @@ mod tests {
         assert!(changes >= 1 && changes <= 2);
     }
 }
+
+#[cfg(all(test, not(feature = "pre-e")))]
+mod continue_transition_tests {
+    use crate::{PreparedSong, Synth};
+    use cb_model::{ModClock, ModShape, Modulator, Note, ParamValue, Song};
+    const SEAMLESS: i32 = 0;
+    const CONTINUE: i32 = 5;
+    /// (bar, start, end, instrument, pitch); bars are one beat long. Instrument 1 has the given
+    /// transition and duty, and the same volume sequence as instrument 0.
+    fn render(notes: &[(usize, i32, i32, i32, i32)], transition: i32, duty: i32, flag_second: bool) -> Vec<f32> {
+        let mut song = Song::default();
+        song.instrument_mode = 4;
+        song.beats_per_bar = 1;
+        // One cadence for every layout: odd part times must not change the grid.
+        song.rhythm = 24;
+        song.voice_parts_per_beat = 24;
+        let st = &mut song.channels[0].instruments[0].state;
+        *st = cb_model::DeviceState::new(4);
+        let drawn = |target, values: Vec<i32>| Modulator { target, clock: ModClock::Time(16667), shape: ModShape::Drawn { values, loop_start: None, release: None } };
+        let volume = || drawn(2, (0..60).map(|i| 15 - i / 5).collect());
+        st.set("modulators", ParamValue::Mods(vec![drawn(1, vec![2]), volume()])).unwrap();
+        let mut other = song.channels[0].instruments[0].clone();
+        other.state.set("modulators", ParamValue::Mods(vec![drawn(1, vec![duty]), volume()])).unwrap();
+        other.state.set("transition", ParamValue::Int(transition)).unwrap();
+        song.channels[0].instruments.push(other);
+        for (i, &(bar, start, end, instrument, pitch)) in notes.iter().enumerate() {
+            let mut note = Note::new(pitch, start, end, 15, false);
+            note.instrument = Some(instrument);
+            note.continues_last_pattern = flag_second && i == 1;
+            song.channels[0].bars[bar] = bar as i32 + 1;
+            song.channels[0].patterns[bar].notes.push(note);
+        }
+        let mut synth = Synth::new(&song);
+        synth.set_prepared(PreparedSong::new(&song));
+        let n = synth.tick_start(144) as usize;
+        let (mut l, mut r) = (vec![0.0; n], vec![0.0; n]);
+        synth.synthesize(&mut l, &mut r);
+        l
+    }
+    #[test]
+    fn continues_phase_and_sequences_across_an_instrument_change() {
+        let whole = render(&[(0, 0, 12, 0, 40)], SEAMLESS, 2, false);
+        let split = [(0, 0, 5, 0, 40), (0, 5, 12, 1, 40)];
+        assert!(render(&split, CONTINUE, 2, false) == whole, "no retrigger, phase reset or envelope restart");
+        assert!(render(&split, SEAMLESS, 2, false) != whole, "a seamless note attacks again");
+        let changed = render(&split, CONTINUE, 0, false);
+        let at = changed.iter().zip(&whole).position(|(a, b)| a != b).expect("the duty changes");
+        // Nothing differs before the part where the second instrument takes over.
+        assert!(at > whole.len() / 12, "{at} of {}", whole.len());
+        // Three notes keep adding up their time.
+        assert!(render(&[(0, 0, 5, 0, 40), (0, 5, 8, 1, 40), (0, 8, 12, 1, 40)], CONTINUE, 2, false) == whole);
+        // A different pitch jumps, still without an attack.
+        let jump = [(0, 0, 5, 0, 40), (0, 5, 12, 1, 43)];
+        assert!(render(&jump, CONTINUE, 2, false) != render(&jump, SEAMLESS, 2, false));
+    }
+    #[test]
+    fn continues_across_a_bar_line() {
+        let notes = [(0, 12, 24, 0, 40), (1, 0, 12, 1, 40)];
+        let held = render(&notes, SEAMLESS, 2, true);
+        assert!(render(&notes, CONTINUE, 2, false) == held, "like a note held over the bar line");
+        assert!(render(&notes, SEAMLESS, 2, false) != held);
+    }
+    #[test]
+    fn without_an_adjacent_note_it_is_seamless() {
+        for notes in [[(0, 0, 5, 0, 40), (0, 6, 12, 1, 40)], [(0, 12, 23, 0, 40), (1, 0, 12, 1, 40)]] {
+            assert!(render(&notes, CONTINUE, 2, false) == render(&notes, SEAMLESS, 2, false));
+        }
+    }
+}

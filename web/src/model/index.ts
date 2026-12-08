@@ -117,7 +117,7 @@ SOFTWARE.
 		public static readonly filterBases: ReadonlyArray<number> = [0.0, 2.0, 3.5, 5.0, 1.0, 2.5, 4.0];
 		public static readonly filterDecays: ReadonlyArray<number> = [0.0, 0.0, 0.0, 0.0, 10.0, 7.0, 4.0];
 		public static readonly filterVolumes: ReadonlyArray<number> = [0.2, 0.4, 0.7, 1.0, 0.5, 0.75, 1.0];
-		public static readonly transitionNames: ReadonlyArray<string> = ["seamless", "sudden", "smooth", "slide", "portamento"];
+		public static readonly transitionNames: ReadonlyArray<string> = ["seamless", "sudden", "smooth", "slide", "portamento", "continue"];
 		public static readonly effectNames: ReadonlyArray<string> = ["none", "vibrato light", "vibrato delayed", "vibrato heavy", "tremolo light", "tremolo heavy"];
 		public static readonly effectVibratos: ReadonlyArray<number> = [0.0, 0.15, 0.3, 0.45, 0.0, 0.0];
 		public static readonly effectTremolos: ReadonlyArray<number> = [0.0, 0.0, 0.0, 0.0, 0.25, 0.5];
@@ -830,8 +830,10 @@ SOFTWARE.
 			}
 		}
 		
+		// Appends in place: copying the whole array per call made encoding quadratic in song size.
 		public concat(other: BitFieldWriter): void {
-			this._bits = this._bits.concat(other._bits);
+			const bits = this._bits, add = other._bits;
+			for (let i = 0; i < add.length; i++) bits.push(add[i]);
 		}
 		
 		public encodeBase64(base64IntToCharCode: ReadonlyArray<number>, buffer: number[]): number[] {
@@ -928,6 +930,8 @@ SOFTWARE.
 
 	export class Channel {
         public name: string = "";
+        /** A renamed channel keeps the number it had when renamed (0: numbered automatically; see channel-names.ts). */
+        public number: number = 0;
 		public octave: number = 0;
         public get muted(): boolean { return this.instruments.length > 0 && this.instruments.every(i => i.muted); }
         public set muted(value: boolean) { for (const instrument of this.instruments) instrument.muted = value; }
@@ -1028,6 +1032,7 @@ SOFTWARE.
 					}
 					const channel: Channel = this.channels[channelIndex];
 					channel.name = "";
+					channel.number = 0;
                     channel.octave = 3 - channelIndex; // [3, 2, 1, 0]; Descending octaves with drums at zero in last channel.
 				
 					for (let pattern = 0; pattern < this.patternsPerChannel; pattern++) {
@@ -1099,6 +1104,7 @@ SOFTWARE.
                 const current = this.channels[index];
                 if (!current) return Object.assign(new Channel(), decoded, {patterns:decoded.patterns as Pattern[]});
                 current.name = decoded.name ?? "";
+                current.number = decoded.number ?? 0;
                 current.octave = decoded.octave;
                 current.bars.splice(0, current.bars.length, ...decoded.bars);
                 const patterns = decoded.patterns.map((pattern, p) => {

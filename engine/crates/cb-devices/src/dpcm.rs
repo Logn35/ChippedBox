@@ -25,6 +25,14 @@ pub struct DpcmKey {
     #[serde(default)]
     pub trim_end: Option<u32>,
 }
+/// A kit key with this sample entry plays nothing: it loads the DAC counter with its start
+/// level (a `$4011` write).
+pub const DAC_LOAD_ENTRY: u32 = u32::MAX;
+impl DpcmKey {
+    pub fn dac_load(&self) -> Option<u8> {
+        self.start.filter(|_| matches!(self.sound, SampleReference::Sound { entry: DAC_LOAD_ENTRY, .. }))
+    }
+}
 fn full_rate() -> u8 {
     15
 }

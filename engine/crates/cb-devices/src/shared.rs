@@ -163,7 +163,7 @@ pub(crate) fn params() -> Vec<ParamDescriptor> {
             "d",
             crate::config::transition_names,
             0,
-            4,
+            5,
             serde_json::json!(1),
             2,
         ),
@@ -243,7 +243,7 @@ pub(crate) fn params() -> Vec<ParamDescriptor> {
                     p,
                     "transition",
                     "raw",
-                    &["normal", "interrupt", "continue", "slide", "slide"],
+                    &["normal", "interrupt", "continue", "slide", "slide", "continue"],
                     &[
                         ("seamless", 0),
                         ("binary", 0),

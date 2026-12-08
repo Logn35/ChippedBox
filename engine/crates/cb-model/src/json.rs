@@ -260,6 +260,13 @@ fn export_instrument(i: &Instrument, reverb: i32) -> Value {
         }
         let value = i.get_param(&p.id).unwrap().json();
         let exact = binding(p, d.key, false).unwrap();
+        // An effect's own key is written only while it is on (BeepBox's convention).
+        if let Some(effect) = &exact.effect {
+            if value == *u.default.as_ref().unwrap_or(&p.default) {
+                continue;
+            }
+            effects.push(effect.clone());
+        }
         put(&mut out, &exact.key, encode(&value, &exact, d.key));
         if let Some(b) = binding(p, d.key, true) {
             let encoded = encode(&value, &b, d.key);
@@ -365,7 +372,7 @@ pub fn export(song: &Song, intro: bool, loops: i32, outro: bool) -> Value {
         .iter_mut()
         .enumerate()
     {
-        if !song.channels[ci].name.is_empty(){c["name"]=json!(song.channels[ci].name);}
+        if !song.channels[ci].name.is_empty(){c["name"]=json!(song.channels[ci].name);if song.channels[ci].number>0{c["number"]=json!(song.channels[ci].number);}}
         c["octaveScrollBar"] = json!(song.channels[ci].octave - 1);
         if intro && loops == 1 && outro {
             c["sequence"] = json!(song.channels[ci]
@@ -496,6 +503,12 @@ fn import_instrument(
             continue;
         }
         let exact = binding(p, device, false).unwrap();
+        // Like BeepBox, an effect that is not listed is off whatever its key holds.
+        if let (Some(effect), Some(listed)) = (&exact.effect, v["effects"].as_array()) {
+            if !listed.iter().any(|e| text(e) == effect) {
+                continue;
+            }
+        }
         let mut b = exact.clone();
         let mut value = get(v, &b.key).clone();
         if value.is_null() {
@@ -544,7 +557,7 @@ fn import_instrument(
     if ext["type"].is_null() {
         for e in array(&v["effects"]) {
             let e = text(e);
-            if !["panning", "vibrato", "transition type", "reverb"].contains(&e) {
+            if !["panning", "vibrato", "transition type", "reverb", "pitch shift", "detune"].contains(&e) {
                 losses.push(format!("{path}: unsupported effect {e}"));
             }
         }
@@ -561,8 +574,6 @@ fn import_instrument(
             }
         }
         for k in [
-            "detuneCents",
-            "pitchShiftSemitones",
             "panDelay",
             "vibratoDepth",
             "vibratoDelay",
@@ -605,7 +616,7 @@ pub fn import(v: &Value) -> (Song, Vec<String>) {
                 .any(|i| num(&i["volume"], 1.) < 0.)
         });
     if is_legacy(v) && !synth_hint {
-        let mut song=Song::from_legacy(crate::legacy::Song::from_json(v));for (ci,c) in song.channels.iter_mut().enumerate(){c.name=v["channels"][ci]["name"].as_str().unwrap_or("").chars().take(15).collect();}song.octave=v["keyOctave"].as_i64().unwrap_or(0).clamp(-2,2) as i32;song.name=v["name"].as_str().filter(|s| !s.is_empty()).unwrap_or("Untitled").chars().take(64).collect();song.author=v["author"].as_str().filter(|s| !s.is_empty()).unwrap_or("Author").chars().take(64).collect();song.scale=crate::scales::json(text(&v["scale"])).unwrap_or(song.scale);return (song, losses);
+        let mut song=Song::from_legacy(crate::legacy::Song::from_json(v));for (ci,c) in song.channels.iter_mut().enumerate(){c.name=v["channels"][ci]["name"].as_str().unwrap_or("").chars().take(15).collect();c.number=channel_number(&v["channels"][ci],&c.name);}song.octave=v["keyOctave"].as_i64().unwrap_or(0).clamp(-2,2) as i32;song.name=v["name"].as_str().filter(|s| !s.is_empty()).unwrap_or("Untitled").chars().take(64).collect();song.author=v["author"].as_str().filter(|s| !s.is_empty()).unwrap_or("Author").chars().take(64).collect();song.scale=crate::scales::json(text(&v["scale"])).unwrap_or(song.scale);return (song, losses);
     }
     let mut normalized = if v.is_object() { v.clone() } else { json!({}) };
     let fmt = text(&v["format"]).to_lowercase();
@@ -650,7 +661,7 @@ pub fn import(v: &Value) -> (Song, Vec<String>) {
     if ordered.is_empty() {
         // Import fallback preserves historical defaults, independently of the
         // fresh-song constructor's explicit chorus none policy.
-        let mut song=Song::from_legacy(crate::legacy::Song::default());for (ci,c) in song.channels.iter_mut().enumerate(){c.name=v["channels"][ci]["name"].as_str().unwrap_or("").chars().take(15).collect();}song.octave=v["keyOctave"].as_i64().unwrap_or(0).clamp(-2,2) as i32;song.name=v["name"].as_str().filter(|s| !s.is_empty()).unwrap_or("Untitled").chars().take(64).collect();song.author=v["author"].as_str().filter(|s| !s.is_empty()).unwrap_or("Author").chars().take(64).collect();song.scale=crate::scales::json(text(&v["scale"])).unwrap_or(song.scale);return (song, losses);
+        let mut song=Song::from_legacy(crate::legacy::Song::default());for (ci,c) in song.channels.iter_mut().enumerate(){c.name=v["channels"][ci]["name"].as_str().unwrap_or("").chars().take(15).collect();c.number=channel_number(&v["channels"][ci],&c.name);}song.octave=v["keyOctave"].as_i64().unwrap_or(0).clamp(-2,2) as i32;song.name=v["name"].as_str().filter(|s| !s.is_empty()).unwrap_or("Untitled").chars().take(64).collect();song.author=v["author"].as_str().filter(|s| !s.is_empty()).unwrap_or("Author").chars().take(64).collect();song.scale=crate::scales::json(text(&v["scale"])).unwrap_or(song.scale);return (song, losses);
     }
     let mut nc = vec![];
     for (ci, c) in ordered.iter().enumerate() {
@@ -805,7 +816,7 @@ pub fn import(v: &Value) -> (Song, Vec<String>) {
             );
         }
     }
-    for (ci,c) in song.channels.iter_mut().enumerate(){c.name=v["channels"][ci]["name"].as_str().unwrap_or("").chars().take(15).collect();}song.octave=v["keyOctave"].as_i64().unwrap_or(0).clamp(-2,2) as i32;song.name=v["name"].as_str().filter(|s| !s.is_empty()).unwrap_or("Untitled").chars().take(64).collect();song.author=v["author"].as_str().filter(|s| !s.is_empty()).unwrap_or("Author").chars().take(64).collect();
+    for (ci,c) in song.channels.iter_mut().enumerate(){c.name=v["channels"][ci]["name"].as_str().unwrap_or("").chars().take(15).collect();c.number=channel_number(&v["channels"][ci],&c.name);}song.octave=v["keyOctave"].as_i64().unwrap_or(0).clamp(-2,2) as i32;song.name=v["name"].as_str().filter(|s| !s.is_empty()).unwrap_or("Untitled").chars().take(64).collect();song.author=v["author"].as_str().filter(|s| !s.is_empty()).unwrap_or("Author").chars().take(64).collect();
     if !v["samples"].is_null() {
         match serde_json::from_value::<Vec<crate::SampleEntry>>(v["samples"].clone()) {
             Ok(entries) if crate::validate_samples(&entries) => song.samples = entries,
@@ -999,4 +1010,10 @@ mod tempo_range_tests {
             assert!(losses.iter().any(|l| l.contains("clamped")));
         }
     }
+}
+
+/// A renamed channel's kept number (1-99), 0 otherwise; mirrors web json.ts.
+fn channel_number(c: &Value, name: &str) -> u32 {
+    let n = c["number"].as_f64().unwrap_or(0.0).round();
+    if !name.is_empty() && n > 0.0 && n <= 99.0 { n as u32 } else { 0 }
 }

@@ -10,6 +10,7 @@ export { PopupMenu, type PopupMenuEntry, type PopupMenuOptions } from "./PopupMe
 export { SectionHeader, type SectionHeaderOptions } from "./SectionHeader";
 export { SelectRow, type SelectOption, type SelectRowOptions } from "./SelectRow";
 export { SequenceLane, type SequenceData, type SequenceLaneOptions } from "./SequenceLane";
+export { SequenceLaneHeader, type SequenceLaneHeaderOptions, type SequenceLaneModes } from "./SequenceLaneHeader";
 export { Slider, type SliderMarker, type SliderOptions } from "./Slider";
 export { SliderRow, type SliderRowOptions } from "./SliderRow";
 export { SliderNumberRow, type SliderNumberRowOptions } from "./SliderNumberRow";
